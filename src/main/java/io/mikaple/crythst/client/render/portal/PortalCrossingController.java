@@ -1,6 +1,7 @@
 package io.mikaple.crythst.client.render.portal;
 
 import io.mikaple.crythst.integration.portal.PortalCrossing;
+import io.mikaple.crythst.integration.portal.PortalPlane;
 import io.mikaple.crythst.integration.portal.PortalSnapshot;
 import io.mikaple.crythst.integration.portal.PortalTeleportMath;
 import io.mikaple.crythst.integration.portal.PortalTransform;
@@ -41,6 +42,8 @@ public final class PortalCrossingController {
 
     private static final Map<UUID, Integer> READY_TICK = new HashMap<>();
     private static final Logger LOGGER = LoggerFactory.getLogger("Crythst");
+    /** How far past the plane a slipped-through eye may be and still teleport. */
+    private static final double SLIP_TOLERANCE = 0.75;
     private static Prediction prediction;
     private static boolean registered;
     /** Interpolated eye at the previous rendered frame, for frame-accurate crossings. */
@@ -166,10 +169,13 @@ public final class PortalCrossingController {
             if (ready != null && tick < ready) {
                 continue;
             }
-            final PortalCrossing.Crossing crossing =
+            PortalCrossing.Crossing crossing =
                     PortalCrossing.findCrossing(portal.shape(), from, to);
             if (crossing == null || !crossing.inside()) {
-                continue;
+                crossing = slippedThrough(portal, from, to);
+                if (crossing == null) {
+                    continue;
+                }
             }
             apply(player, portal, from, to, new Vector3d(to), eyeHeight,
                     to.y - eyeHeight, crossing, tick);
@@ -178,6 +184,29 @@ public final class PortalCrossingController {
             lastFrameEye = null;
             break;
         }
+    }
+
+    /**
+     * Catches an eye that already slipped past the plane between two frames —
+     * a grazing segment whose intersection lands just outside the outline, or a
+     * sample that jumped the plane outright. Without this the tick path has to
+     * finish the crossing, and the frames in between render the world behind the
+     * opening.
+     */
+    static PortalCrossing.Crossing slippedThrough(PortalSnapshot portal,
+                                                  Vector3d previous, Vector3d current) {
+        final PortalPlane plane = portal.plane();
+        final double before = plane.signedDistance(previous);
+        final double after = plane.signedDistance(current);
+        if (before * after > 0.0 || Math.signum(before) == Math.signum(after)) {
+            return null;
+        }
+        // Still within the opening: the view is on the far side by at most one
+        // frame of travel, or exactly on the plane.
+        if (!portal.shape().contains(current, SLIP_TOLERANCE)) {
+            return null;
+        }
+        return new PortalCrossing.Crossing(before, after, new Vector3d(current), true, after < before);
     }
 
     private static void apply(LocalPlayer player, PortalSnapshot portal,
