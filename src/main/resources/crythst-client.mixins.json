@@ -23,6 +23,7 @@
     "PortalSectionUpdateMixin",
     "PortalTraversalCameraMixin",
     "PortalTraversalPacketMixin",
+    "PortalViewSettleMixin",
     "StructureBlockOutlineMixin",
     "StructurePickBlockMixin",
     "StructurePlacementMixin"

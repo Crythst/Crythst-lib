@@ -174,6 +174,9 @@ Client (`PortalCrossingController`):
   so the camera continues instead of waiting for the server tick,
 - updates `oldPosAndRot` so interpolation does not smear,
 - cross-dimension crossing waits for the authoritative server transition,
+- the exit orientation keeps the roll the openings imply and spins upright over
+  600 ms (`PortalViewSettle`, applied by `PortalViewSettleMixin`; the rotation is
+  about the view axis, so the forward direction and the crosshair never move),
 - no mandatory fade; the legacy fade is opt-in (`-Dcrythst.portal.fade=true`).
 
 After predicting, the client sends a small `crythst:portal_traversal` intent

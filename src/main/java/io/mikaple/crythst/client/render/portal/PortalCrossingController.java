@@ -130,6 +130,9 @@ public final class PortalCrossingController {
         player.setPos(feet.x, feet.y, feet.z);
         player.setYRot(rotation[0]);
         player.setXRot(rotation[1]);
+        // Keep the roll the openings imply and let the view settle upright over
+        // the next few frames (Portal-style) instead of snapping to world up.
+        PortalViewSettle.start(PortalTransform.viewDirection(rotation[0], rotation[1]), transform);
         player.setDeltaMovement(velocity.x, velocity.y, velocity.z);
         player.setOldPosAndRot(toVec(previousFeet),
                 rotation[0] + Mth.wrapDegrees(previousRotation[0] - rotation[0]), previousRotation[1]);
