@@ -70,6 +70,8 @@
     准星方向不变，`-Dcrythst.portal.settleSpeed=` 可调），第一人称位置过渡仍待做。
   - 穿门判定改为每帧用插值后的眼睛位置扫掠（`PortalCrossingController#frame`），
     疾跑时也不会先看到开口背面再被传送；同朝向的两个门之间没有滚转可回正。
+  - 眼睛距出口平面 10 cm 以内时（`PortalViewCamera.fuseWithMainProjection`）改用主相机
+    的普通投影，不再用斜近平面剪切，离开口占满全屏的那一帧与穿门后第一帧画面一致。
 - [~] 物理方块结构可以整体穿过传送门，位姿/速度/角速度连续。
 - [x] 传送门在移动物理结构上时，入口平面跟随结构位姿，实体不会被甩出。
   - 已实现 `PortalAnchor`（载体 body id + 载体局部平面）：服务端每 tick 用 `PhysicsStructure#pose()`

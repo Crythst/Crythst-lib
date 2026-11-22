@@ -1,5 +1,6 @@
 package io.mikaple.crythst.client.render.portal;
 
+import io.mikaple.crythst.integration.portal.PortalPlane;
 import io.mikaple.crythst.integration.portal.PortalSnapshot;
 import io.mikaple.crythst.integration.portal.PortalTransform;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -10,6 +11,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 /**
@@ -27,6 +29,33 @@ record PortalViewCamera(Vec3 position, Vec3 mainCapturePosition,
                         Matrix4f projection, Matrix4f mainViewProjection,
                         Frustum frustum, float yaw, float pitch,
                         PortalTransform transform) {
+
+    /**
+     * Within this distance of the exit plane the captured view must be
+     * identical to the frame the player sees right after the crossing.
+     *
+     * <p>The oblique near plane exists to hide geometry that sits between the
+     * camera and the exit plane. Once the eye is that close to the plane there
+     * is nothing left to hide, but the shear still warps the image — and it is
+     * exactly the frame where the opening covers the whole screen that must
+     * match, so the plain main projection is used instead.</p>
+     */
+    static final double NEAR_FUSION_DISTANCE = 0.1;
+
+    /**
+     * Whether the captured view is close enough to the exit plane that it must
+     * use the plain main projection instead of the oblique one, so the picture
+     * inside the opening is the picture the player sees after stepping through.
+     */
+    static boolean fuseWithMainProjection(Vector3dc position, PortalPlane exit) {
+        if (position == null || exit == null) {
+            return false;
+        }
+        final double distance = Math.abs(new Vector3d(position)
+                .sub(exit.origin())
+                .dot(exit.normal()));
+        return distance <= NEAR_FUSION_DISTANCE;
+    }
 
     record Result(PortalViewCamera camera, String failureReason) {
         static Result failure(String reason) {
@@ -78,12 +107,19 @@ record PortalViewCamera(Vec3 position, Vec3 mainCapturePosition,
         orientation.normalize();
 
         final Matrix4f viewRotation = camera.viewRotation();
-        final Matrix4f projection = PortalClip.obliqueNearPlane(
-                mainProjection, viewRotation,
-                position,
-                portal.destinationPlane().origin(),
-                portal.destinationPlane().normal(),
-                PortalClip.DepthConvention.ZERO_TO_ONE_REVERSED);
+        final Matrix4f projection;
+        if (fuseWithMainProjection(position, portal.destinationPlane())) {
+            // Same projection as the first post-crossing frame, so the picture
+            // that filled the opening stays put when the player steps through.
+            projection = new Matrix4f(mainProjection);
+        } else {
+            projection = PortalClip.obliqueNearPlane(
+                    mainProjection, viewRotation,
+                    position,
+                    portal.destinationPlane().origin(),
+                    portal.destinationPlane().normal(),
+                    PortalClip.DepthConvention.ZERO_TO_ONE_REVERSED);
+        }
         if (!PortalCameraSanity.isUsable(projection, viewRotation, orientation,
                 position.x, position.y, position.z)) {
             return Result.failure("degenerate projection or view rotation");

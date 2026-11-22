@@ -20,7 +20,11 @@ texture:
    previous main pixels are restored outside the mask with a RenderPearl
    composite pass.
 5. The destination camera uses an oblique projection whose near plane is the
-   exit portal plane, so geometry behind the exit cannot leak.
+   exit portal plane, so geometry behind the exit cannot leak. Once the eye is
+   within 10 cm of that plane (`PortalViewCamera.fuseWithMainProjection`) the
+   plain main projection is used instead: there is nothing left to hide, and the
+   frame that fills the screen with the opening then matches the first frame
+   after the crossing exactly.
 6. A second recursion layer extracts/draws a portal seen inside the destination
    view.
 
