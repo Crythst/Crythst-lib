@@ -171,12 +171,17 @@ Server (`PortalTeleporter`):
 Client (`PortalCrossingController`):
 
 - same-dimension local player predicts the same rigid transform at the crossing,
-  so the camera continues instead of waiting for the server tick,
+  swept from the interpolated eye every rendered frame (not only the body centre
+  once per tick), so at sprinting speed the camera never spends a frame behind an
+  opening it has already gone through,
 - updates `oldPosAndRot` so interpolation does not smear,
 - cross-dimension crossing waits for the authoritative server transition,
-- the exit orientation keeps the roll the openings imply and spins upright over
-  600 ms (`PortalViewSettle`, applied by `PortalViewSettleMixin`; the rotation is
-  about the view axis, so the forward direction and the crosshair never move),
+- the exit orientation keeps the roll the openings imply and spins upright at a
+  constant angular rate (`PortalViewSettle`, applied by `PortalViewSettleMixin`;
+  270°/s by default, so a quarter turn takes 0.33 s and a half turn 0.67 s, and
+  `-Dcrythst.portal.settleSpeed=` overrides it). The rotation is about the view
+  axis, so the forward direction and the crosshair never move, and two openings
+  with the same orientation produce no spin,
 - no mandatory fade; the legacy fade is opt-in (`-Dcrythst.portal.fade=true`).
 
 After predicting, the client sends a small `crythst:portal_traversal` intent

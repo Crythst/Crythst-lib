@@ -17,34 +17,59 @@ import org.joml.Vector3dc;
  *
  * <p>The settle keeps the roll the openings imply — the entry up carried through
  * the portal, {@code transform.transformDirection(0, 1, 0)} — and decays it to
- * zero over {@link #DURATION_NANOS} with a smoothstep weight. Because the
- * rotation is about the view axis, the forward direction, and therefore what the
- * player is aiming at, never changes; only the picture spins.</p>
+ * zero at a constant angular rate, {@link #degreesPerSecond()} (default 270°/s,
+ * overridable with {@code -Dcrythst.portal.settleSpeed=}). A quarter turn takes
+ * 0.33 s and a half turn 0.67 s, so the spin feels the same every time instead
+ * of dragging when the roll happens to be large. Because the rotation is about
+ * the view axis, the forward direction — and therefore what the player is
+ * aiming at — never changes; only the picture spins.</p>
  *
  * <p>The roll is measured against the camera's <em>own</em> up rather than world
  * up: exiting a floor portal leaves the view pointing straight up, where world
- * up projects to nothing and the angle would be undefined. The settled up comes
- * from the vanilla orientation, so it is always well defined.</p>
+ * up projects onto the view axis and the angle would be undefined. The settled
+ * up comes from the vanilla orientation, so it is always well defined. It is
+ * sampled on the first frame, which is when the total angle — and therefore the
+ * duration — becomes known.</p>
  *
- * <p>Pure math: no Minecraft types, so the curve and the axis maths are unit
+ * <p>Pure math: no Minecraft types, so the rate and the axis maths are unit
  * tested without a client.</p>
- *
- * @param forward  unit view direction at the moment of the crossing
- * @param portalUp up carried through the portal, normalised but not projected;
- *                 the roll is always evaluated perpendicular to the live forward
- * @param startNanos {@link System#nanoTime()} of the crossing
  */
-public record PortalViewSettle(Vector3d forward, Vector3d portalUp, long startNanos) {
-    /** How long the view keeps spinning after a crossing. */
-    public static final long DURATION_NANOS = 600_000_000L;
+public final class PortalViewSettle {
+    /** Angular rate of the settle, in degrees per second. */
+    public static final double DEFAULT_DEGREES_PER_SECOND = 270.0;
+
+    /** Upper bound so a degenerate angle can never spin for seconds. */
+    static final long MAX_DURATION_NANOS = 2_000_000_000L;
 
     private static final double EPSILON_SQUARED = 1.0e-9;
 
     private static PortalViewSettle current;
 
-    public PortalViewSettle {
-        forward = new Vector3d(forward).normalize();
-        portalUp = new Vector3d(portalUp).normalize();
+    private final Vector3d forward;
+    private final Vector3d portalUp;
+    private final long startNanos;
+    private double roll;
+    private long beginNanos;
+    private long endNanos = -1L;
+
+    private PortalViewSettle(Vector3d forward, Vector3d portalUp, long startNanos) {
+        this.forward = forward;
+        this.portalUp = portalUp;
+        this.startNanos = startNanos;
+        this.beginNanos = startNanos;
+    }
+
+    public static double degreesPerSecond() {
+        final String configured = System.getProperty("crythst.portal.settleSpeed");
+        if (configured == null || configured.isBlank()) {
+            return DEFAULT_DEGREES_PER_SECOND;
+        }
+        try {
+            final double speed = Double.parseDouble(configured.trim());
+            return Double.isFinite(speed) && speed > 1.0 ? speed : DEFAULT_DEGREES_PER_SECOND;
+        } catch (NumberFormatException ignored) {
+            return DEFAULT_DEGREES_PER_SECOND;
+        }
     }
 
     /**
@@ -70,7 +95,8 @@ public record PortalViewSettle(Vector3d forward, Vector3d portalUp, long startNa
         if (f.lengthSquared() < EPSILON_SQUARED) {
             return;
         }
-        current = new PortalViewSettle(f, new Vector3d(portalUp), System.nanoTime());
+        current = new PortalViewSettle(
+                f.normalize(), new Vector3d(portalUp).normalize(), System.nanoTime());
     }
 
     /** The settle in progress, or {@code null} when the view is already level. */
@@ -123,21 +149,59 @@ public record PortalViewSettle(Vector3d forward, Vector3d portalUp, long startNa
         return out.normalize();
     }
 
+    public Vector3d forward() {
+        return new Vector3d(forward);
+    }
+
+    public Vector3d portalUp() {
+        return new Vector3d(portalUp);
+    }
+
+    public long startNanos() {
+        return startNanos;
+    }
+
+    /** Total roll in radians, or {@link Double#NaN} until the first frame samples it. */
+    public double roll() {
+        return roll;
+    }
+
+    /** How long the spin lasts, or -1 until the angle is known. */
+    public long durationNanos() {
+        return endNanos < 0L ? -1L : endNanos - beginNanos;
+    }
+
+    /** Seeds the angle from the first sampled camera up; later samples keep it. */
+    private void seed(Vector3dc settledUp, long nowNanos) {
+        if (endNanos >= 0L) {
+            return;
+        }
+        roll = rollAngle(forward, settledUp, portalUp);
+        final double radiansPerSecond = Math.toRadians(degreesPerSecond());
+        final long duration = (long) (Math.abs(roll) / radiansPerSecond * 1.0e9);
+        // The spin starts when the first frame samples it, so a settle that is
+        // created but never rendered does not eat into its own duration.
+        beginNanos = nowNanos;
+        endNanos = nowNanos + Math.min(Math.max(1L, duration), MAX_DURATION_NANOS);
+    }
+
     /** Remaining roll factor: 1 at the crossing, 0 once the view is level. */
     public float weight(long nowNanos) {
-        final long elapsed = nowNanos - startNanos;
-        if (elapsed <= 0L) {
+        if (endNanos < 0L) {
             return 1.0f;
         }
-        if (elapsed >= DURATION_NANOS) {
+        if (nowNanos >= endNanos) {
             return 0.0f;
         }
-        final double t = (double) elapsed / DURATION_NANOS;
+        if (nowNanos <= beginNanos) {
+            return 1.0f;
+        }
+        final double t = (double) (nowNanos - beginNanos) / (endNanos - beginNanos);
         return (float) (1.0 - t * t * (3.0 - 2.0 * t));
     }
 
     public boolean finished(long nowNanos) {
-        return nowNanos - startNanos >= DURATION_NANOS;
+        return endNanos >= 0L && nowNanos >= endNanos;
     }
 
     /**
@@ -149,14 +213,15 @@ public record PortalViewSettle(Vector3d forward, Vector3d portalUp, long startNa
      *         {@code null} when the settle is over or has nothing to spin
      */
     public Quaterniond rotation(long nowNanos, Vector3dc settledUp, Quaterniond dest) {
+        seed(settledUp, nowNanos);
         final float weight = weight(nowNanos);
         if (weight <= 0.0f) {
             return null;
         }
-        final double roll = rollAngle(forward, settledUp, portalUp);
-        if (Math.abs(roll * weight) < 1.0e-4) {
+        final double angle = roll * weight;
+        if (Math.abs(angle) < 1.0e-4) {
             return null;
         }
-        return dest.rotationAxis(roll * weight, forward.x, forward.y, forward.z);
+        return dest.rotationAxis(angle, forward.x, forward.y, forward.z);
     }
 }

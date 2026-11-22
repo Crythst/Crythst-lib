@@ -13,6 +13,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.PositionMoveRotation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
 import java.util.List;
@@ -38,8 +40,12 @@ public final class PortalCrossingController {
     public static final int COOLDOWN_TICKS = 10;
 
     private static final Map<UUID, Integer> READY_TICK = new HashMap<>();
+    private static final Logger LOGGER = LoggerFactory.getLogger("Crythst");
     private static Prediction prediction;
     private static boolean registered;
+    /** Interpolated eye at the previous rendered frame, for frame-accurate crossings. */
+    private static Vec3 lastFrameEye;
+    private static LocalPlayer lastFramePlayer;
 
     private record Prediction(LocalPlayer player, int tick, PortalTransform transform,
                               boolean positive, PositionMoveRotation target, boolean acknowledged) {
@@ -99,23 +105,93 @@ public final class PortalCrossingController {
             if (crossing == null || !crossing.inside()) {
                 continue;
             }
-            apply(player, portal, previous, current, crossing, tick);
+            final Vec3 eye = player.getEyePosition();
+            apply(player, portal, previous, current,
+                    new Vector3d(eye.x, eye.y, eye.z), player.getEyeHeight(),
+                    current.y - player.getY(), crossing, tick);
+            break;
+        }
+    }
+
+    /**
+     * Frame-accurate crossing check.
+     *
+     * <p>The tick path sweeps the <em>body centre</em> once per tick, so at
+     * sprinting speed the rendered camera can be past the opening for up to a
+     * tick before the teleport lands: the opening stops drawing from behind and
+     * the player briefly sees the world behind the portal. This sweeps the
+     * interpolated <em>eye</em> between two rendered frames instead, so the
+     * transform is applied on the exact frame the view crosses the plane.</p>
+     *
+     * <p>Called once per frame before the camera is aligned with the entity.</p>
+     */
+    public static void frame(LocalPlayer player, Vec3 eye) {
+        final Minecraft minecraft = Minecraft.getInstance();
+        if (player == null || minecraft.level == null || minecraft.isPaused()
+                || player.isPassenger() || player.isSpectator() || player.isRemoved()) {
+            lastFrameEye = null;
+            return;
+        }
+        if (player != lastFramePlayer) {
+            lastFramePlayer = player;
+            lastFrameEye = null;
+        }
+        final Vec3 previousEye = lastFrameEye;
+        lastFrameEye = eye;
+        if (previousEye == null) {
+            return;
+        }
+        final Vector3d from = new Vector3d(previousEye.x, previousEye.y, previousEye.z);
+        final Vector3d to = new Vector3d(eye.x, eye.y, eye.z);
+        if (from.distanceSquared(to) < 1.0e-8) {
+            return;
+        }
+        // A tick crossing has already moved the entity to the exit side.
+        if (prediction != null && prediction.player() == player
+                && player.tickCount - prediction.tick() <= 4) {
+            return;
+        }
+        final int tick = (int) minecraft.level.getGameTime();
+        READY_TICK.entrySet().removeIf(entry -> entry.getValue() <= tick);
+        final double eyeHeight = player.getEyeHeight();
+        final List<PortalSnapshot> snapshots = PortalClientCache.effective(System.nanoTime());
+        for (PortalSnapshot portal : snapshots) {
+            if (!portal.dimension().equals(minecraft.level.dimension())
+                    || !portal.linked()
+                    || !portal.dimension().equals(portal.destinationDimension())
+                    || portal.destinationPlane() == null) {
+                continue;
+            }
+            final Integer ready = READY_TICK.get(portal.id());
+            if (ready != null && tick < ready) {
+                continue;
+            }
+            final PortalCrossing.Crossing crossing =
+                    PortalCrossing.findCrossing(portal.shape(), from, to);
+            if (crossing == null || !crossing.inside()) {
+                continue;
+            }
+            apply(player, portal, from, to, new Vector3d(to), eyeHeight,
+                    to.y - eyeHeight, crossing, tick);
+            // The eye is now on the exit side: re-seed instead of sweeping
+            // across the whole link on the next frame.
+            lastFrameEye = null;
             break;
         }
     }
 
     private static void apply(LocalPlayer player, PortalSnapshot portal,
-                              Vector3d previous, Vector3d current, PortalCrossing.Crossing crossing, int tick) {
+                              Vector3d previous, Vector3d current, Vector3d eyeVector,
+                              double eyeHeight, double centreHeight,
+                              PortalCrossing.Crossing crossing, int tick) {
         final PortalTransform transform =
                 PortalTransform.between(portal.plane(), portal.destinationPlane());
-        final Vec3 eye = player.getEyePosition();
-        final Vector3d eyeVector = new Vector3d(eye.x, eye.y, eye.z);
         final Vec3 delta = player.getDeltaMovement();
         final Vector3d sourceVelocity = new Vector3d(delta.x, delta.y, delta.z);
         final float sourceYaw = player.getYRot();
         final float sourcePitch = player.getXRot();
         final Vector3d feet = PortalTeleportMath.playerFeetAfterCrossing(
-                transform, eyeVector, player.getEyeHeight(), current.y - player.getY(),
+                transform, eyeVector, eyeHeight, centreHeight,
                 crossing.alongPositiveDirection());
         final Vector3d velocity = transform.transformDirection(sourceVelocity);
         final float[] rotation = PortalTransform.yawPitch(transform.transformDirection(
@@ -133,6 +209,11 @@ public final class PortalCrossingController {
         // Keep the roll the openings imply and let the view settle upright over
         // the next few frames (Portal-style) instead of snapping to world up.
         PortalViewSettle.start(PortalTransform.viewDirection(rotation[0], rotation[1]), transform);
+        if (Boolean.getBoolean("crythst.portal.trace")) {
+            final Vector3d up = transform.transformDirection(new Vector3d(0.0, 1.0, 0.0));
+            LOGGER.info("Crythst portal settle started: portal='{}' exitUp=({}, {}, {})",
+                    portal.name(), fmt(up.x), fmt(up.y), fmt(up.z));
+        }
         player.setDeltaMovement(velocity.x, velocity.y, velocity.z);
         player.setOldPosAndRot(toVec(previousFeet),
                 rotation[0] + Mth.wrapDegrees(previousRotation[0] - rotation[0]), previousRotation[1]);
@@ -187,5 +268,9 @@ public final class PortalCrossingController {
 
     private static Vec3 toVec(Vector3d value) {
         return new Vec3(value.x, value.y, value.z);
+    }
+
+    private static String fmt(double value) {
+        return String.format("%.3f", value);
     }
 }

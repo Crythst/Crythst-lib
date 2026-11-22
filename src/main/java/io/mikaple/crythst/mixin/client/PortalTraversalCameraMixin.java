@@ -16,6 +16,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Camera.class)
 public abstract class PortalTraversalCameraMixin {
+    /**
+     * Crosses on the frame the interpolated eye passes the plane instead of
+     * waiting for the end-of-tick body-centre sweep, so the camera never renders
+     * the world behind an opening it has already gone through.
+     */
+    @Inject(method = "update", at = @At("HEAD"))
+    private void crythst$crossOnTheWayThrough(DeltaTracker deltaTracker, CallbackInfo ci) {
+        final Camera camera = (Camera) (Object) this;
+        final Minecraft minecraft = Minecraft.getInstance();
+        final LocalPlayer player = minecraft.player;
+        if (camera != minecraft.gameRenderer.mainCamera() || player == null) {
+            return;
+        }
+        final float partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
+        final Vec3 eye = player.getEyePosition(partialTick);
+        PortalCrossingController.frame(player, eye);
+    }
+
     @Inject(method = "update", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/Camera;alignWithEntity(F)V", shift = At.Shift.AFTER))
     private void crythst$keepEntryCameraUntilTheEyeCrosses(DeltaTracker deltaTracker, CallbackInfo ci) {
