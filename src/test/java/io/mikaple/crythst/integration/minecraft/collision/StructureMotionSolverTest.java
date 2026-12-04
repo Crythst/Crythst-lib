@@ -524,6 +524,70 @@ class StructureMotionSolverTest {
     }
 
     @Test
+    void floorUnderTheFeetIsNotAStepSurface() {
+        final StructureCollisionSource floor = source(Transform3d.identity(),
+                List.of(box(0, 0, 0, 8, 1, 8)), 1.0);
+        final Aabb player = entityBox(0.5, 1.0, 0.5, 1.1, 2.8, 1.1);
+        final List<StructureCollisionBox> structures = floor.candidates(player.expand(4.0));
+
+        assertFalse(StructureMotionSolver.hasStepSurface(
+                        player, player.min().y, 0.6, structures),
+                "the floor the player already stands on must never count as a step");
+    }
+
+    @Test
+    void aSurfaceWithinStepHeightIsAStepSurface() {
+        final StructureCollisionSource source = source(Transform3d.identity(),
+                List.of(
+                        box(0, 0, 0, 8, 1, 8),
+                        box(0, 1, 0, 1, 1, 8)
+                ), 0.5);
+        final Aabb player = entityBox(0.49, 0.5, 0.2, 1.09, 2.3, 0.8);
+        final List<StructureCollisionBox> structures = source.candidates(player.expand(4.0));
+
+        assertTrue(StructureMotionSolver.hasStepSurface(
+                        player, 0.5, 0.6, structures),
+                "a 0.5 m ledge must still be recognised as a step");
+    }
+
+    @Test
+    void aSurfaceAboveStepHeightIsNotAStepSurface() {
+        final StructureCollisionSource source = source(Transform3d.identity(),
+                List.of(
+                        box(0, 0, 0, 8, 1, 8),
+                        box(0, 1, 0, 1, 2, 8)
+                ), 0.5);
+        final Aabb player = entityBox(0.49, 0.5, 0.2, 1.09, 2.3, 0.8);
+        final List<StructureCollisionBox> structures = source.candidates(player.expand(4.0));
+
+        assertFalse(StructureMotionSolver.hasStepSurface(
+                        player, 0.5, 0.6, structures),
+                "a wall taller than the step height must not be climbed");
+    }
+
+    @Test
+    void aStationaryPlayerIsNotLiftedByAShortLedgeBesideIt() {
+        // This is the moving-platform case: the structure overlaps the player
+        // horizontally, but the player is not walking into it. The old gate
+        // only looked for any support and added a full step height.
+        final StructureCollisionSource source = source(Transform3d.identity(),
+                List.of(
+                        box(0, 0, 0, 8, 1, 8),
+                        box(3, 1, 0, 1, 1, 8)
+                ), 0.5);
+        // Only 0.1 m of the footprint overlaps the short ledge, so the solver
+        // must choose the horizontal exit rather than the ledge top.
+        final StructureMotionSolver.Result result = solve(
+                entityBox(0.9, 0.5, 0.2, 1.6, 2.3, 0.8),
+                new Vector3d(0.0, -0.02, 0.0),
+                true, 0.6, source);
+
+        assertFalse(result.stepped(), "a side overlap without horizontal intent is not a step");
+        assertTrue(result.motion().y < 0.05,
+                "the player must not receive an unexplained upward pop: " + result.motion());
+    }
+
+    @Test
     void crouchedPlayerOnAMovingPlatformKeepsWalkAndPlatformMotion() {
         final double platformStep = 0.05;
         final double walkStep = 0.08;
@@ -554,4 +618,5 @@ class StructureMotionSolverTest {
         assertEquals(2.0 + 20 * (platformStep + walkStep), playerX, 1.0e-6);
         assertEquals(1.0, playerY, 0.02, "crouched platform support must not sink");
     }
+
 }

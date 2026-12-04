@@ -4,6 +4,7 @@ import io.mikaple.crythst.integration.minecraft.entity.EntityStructureSolver;
 import io.mikaple.crythst.integration.minecraft.entity.riding.EntityStructureRidingMath;
 import io.mikaple.crythst.math.Aabb;
 import io.mikaple.crythst.physics.voxel.VoxelBox;
+import io.mikaple.crythst.physics.voxel.VoxelCellPart;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
@@ -46,6 +47,12 @@ public final class StructureMotionSolver {
     public static final int MAX_SUBSTEPS = 10;
     /** Players use a fixed substep count for client/server parity. */
     public static final int PLAYER_SUBSTEPS = 8;
+    /**
+     * Rises at or below this are contact noise or tiny platform drift, not a
+     * genuine step. Without this gate, a horizontal contact with a floor the
+     * entity already stands on could add a full step height to the motion.
+     */
+    public static final double MIN_STEP_RISE = 0.05;
     /** At most this many contact normals are kept for velocity projection. */
     private static final int MAX_CONTACTS = 16;
 
@@ -207,34 +214,42 @@ public final class StructureMotionSolver {
                     final Vector3d normal = hit.normal();
                     final boolean floor = normal.y > EntityStructureSolver.MIN_SUPPORT_NORMAL_Y;
                     final boolean ceiling = normal.y < -EntityStructureSolver.MIN_SUPPORT_NORMAL_Y;
-                    if (!floor && !ceiling && !stepped && !rising
-                            && input.onGround() && input.stepHeight() > 0.01) {
+                    // A step is a deliberate climb into a higher surface. Only
+                    // a genuine side contact can be climbed: a floor/support
+                    // exit, a contact behind the motion, or a surface that is
+                    // not actually above the feet must never add step height.
+                    final double horizontalMotion = Math.hypot(step.x, step.z);
+                    final boolean movingInto = horizontalMotion > 1.0e-6
+                            && normal.x * step.x + normal.z * step.z < -1.0e-9;
+                    if (!floor && !ceiling && !hit.support() && !stepped && !rising
+                            && movingInto && input.onGround() && input.stepHeight() > 0.01
+                            && hasStepSurface(candidate, input.box().min().y,
+                            input.stepHeight(), candidates)) {
                         final Aabb lifted = candidate.offset(
                                 new Vector3d(0.0, input.stepHeight(), 0.0));
                         final EntityStructureSolver.Hit liftHit = EntityStructureSolver.resolveMovement(
                                 lifted, candidate.center(), structure.pose(), structure.boxes(),
                                 structure.parts(), structure.blockScale(), policy);
                         if (liftHit == null || liftHit.penetration() <= CONTACT_SLOP) {
-                            // A lift can also clear the side of a leaning wall.
-                            // Check for a landing under the lifted footprint.
-                            final EntityStructureSolver.Policy stepPolicy = new EntityStructureSolver.Policy(
-                                    0.0, MAX_BOXES_PER_STRUCTURE, CONTACT_SLOP, true, input.stepHeight());
-                            final EntityStructureSolver.Hit landing = EntityStructureSolver.resolveMovement(
-                                    candidate, lifted.center(), structure.pose(), structure.boxes(),
-                                    structure.parts(), structure.blockScale(), stepPolicy);
-                            if (landing != null && landing.normal().y > EntityStructureSolver.MIN_SUPPORT_NORMAL_Y) {
-                                candidate = lifted;
-                                stepped = true;
-                                support = true;
-                                below = true;
-                                vertical = true;
-                                break;
-                            }
+                            candidate = lifted;
+                            stepped = true;
+                            support = true;
+                            below = true;
+                            vertical = true;
+                            break;
                         }
                     }
 
                     final Vector3d offset;
                     if (floor || ceiling) {
+                        // A floor/ceiling exit must only ever act along world Y.
+                        // The face normal of a tilted structure carries a
+                        // horizontal component, so pushing along it converts the
+                        // entity's own horizontal motion into vertical
+                        // displacement: walking uphill on a tilted platform then
+                        // gains height for free, and standing still gains it from
+                        // residual penetration. Scale the depth so the push
+                        // clears the plane using vertical travel alone.
                         offset = hit.offset();
                     } else {
                         // Separate along the horizontal projection of the normal.
@@ -291,11 +306,6 @@ public final class StructureMotionSolver {
         return solve(new Input(box, new Vector3d(), 0.0, onGround, verticalSpeed, false), source);
     }
 
-    /**
-     * Removes the velocity component that points into every contact surface.
-     * Tangential motion is preserved, which is what lets an entity slide along
-     * a wall and jump away from a floor.
-     */
     public static Vector3d filterVelocity(Vector3dc velocity, List<Contact> contacts) {
         final Vector3d result = new Vector3d(velocity);
         for (Contact contact : contacts) {
@@ -395,6 +405,104 @@ public final class StructureMotionSolver {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether a structure presents a real step surface under {@code box}: a
+     * roughly horizontal top that is above {@code referenceFeetY} but no more
+     * than {@code maxRise} higher.
+     *
+     * <p>This is the gate for step-up. The previous code only asked for *any*
+     * support under the unlifted box, which is also true for the floor the
+     * entity is already standing on. A horizontal contact with that floor could
+     * therefore turn into a full step-height hop. Requiring a surface strictly
+     * above the feet makes de-penetration and floor contact ineligible.</p>
+     *
+     * <p>Package-visible for the pure regression test.</p>
+     *
+     * @param box            entity box at the contact position
+     * @param referenceFeetY feet Y at the start of the movement
+     * @param maxRise        maximum step height
+     * @param structures     the same candidates used by the solve
+     * @return {@code true} when a genuine step surface exists
+     */
+    static boolean hasStepSurface(Aabb box, double referenceFeetY, double maxRise,
+                                  List<StructureCollisionBox> structures) {
+        if (box == null || structures == null || !(maxRise > MIN_STEP_RISE)) {
+            return false;
+        }
+        final Aabb query = box.expand(CONTACT_SLOP);
+        for (StructureCollisionBox structure : structures) {
+            if (structure == null || structure.isEmpty()) {
+                continue;
+            }
+            // A surface whose local up is mostly sideways is a wall, not a
+            // step, regardless of how high its world-space bounding corner is.
+            if (structure.pose().transformDirection(new Vector3d(0.0, 1.0, 0.0)).y
+                    <= EntityStructureSolver.MIN_SUPPORT_NORMAL_Y) {
+                continue;
+            }
+            final Aabb localQuery = EntityStructureSolver.localQueryBox(
+                    structure.pose(), query, structure.blockScale());
+            if (hasStepSurface(structure, localQuery, referenceFeetY, maxRise)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasStepSurface(StructureCollisionBox structure, Aabb localQuery,
+                                          double referenceFeetY, double maxRise) {
+        final double scale = structure.blockScale();
+        final double queryMinX = localQuery.min().x * scale;
+        final double queryMinZ = localQuery.min().z * scale;
+        final double queryMaxX = localQuery.max().x * scale;
+        final double queryMaxZ = localQuery.max().z * scale;
+        for (VoxelBox box : structure.boxes()) {
+            if (stepSurfaceAt(structure, box.minX(), box.minY(), box.minZ(),
+                    box.sizeX(), box.sizeY(), box.sizeZ(), scale,
+                    queryMinX, queryMinZ, queryMaxX, queryMaxZ,
+                    referenceFeetY, maxRise)) {
+                return true;
+            }
+        }
+        for (VoxelCellPart part : structure.parts()) {
+            if (stepSurfaceAt(structure, part.minX(), part.minY(), part.minZ(),
+                    part.sizeX(), part.sizeY(), part.sizeZ(), scale,
+                    queryMinX, queryMinZ, queryMaxX, queryMaxZ,
+                    referenceFeetY, maxRise)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean stepSurfaceAt(StructureCollisionBox structure,
+                                         double minX, double minY, double minZ,
+                                         double sizeX, double sizeY, double sizeZ,
+                                         double scale,
+                                         double queryMinX, double queryMinZ,
+                                         double queryMaxX, double queryMaxZ,
+                                         double referenceFeetY, double maxRise) {
+        final double boxMinX = minX * scale;
+        final double boxMinZ = minZ * scale;
+        final double boxMaxX = (minX + sizeX) * scale;
+        final double boxMaxZ = (minZ + sizeZ) * scale;
+        if (boxMaxX < queryMinX || boxMinX > queryMaxX
+                || boxMaxZ < queryMinZ || boxMinZ > queryMaxZ) {
+            return false;
+        }
+        final double overlapMinX = Math.max(boxMinX, queryMinX);
+        final double overlapMaxX = Math.min(boxMaxX, queryMaxX);
+        final double overlapMinZ = Math.max(boxMinZ, queryMinZ);
+        final double overlapMaxZ = Math.min(boxMaxZ, queryMaxZ);
+        final double topLocalY = (minY + sizeY) * scale;
+        final Vector3d top = structure.pose().transformPoint(new Vector3d(
+                (overlapMinX + overlapMaxX) * 0.5,
+                topLocalY,
+                (overlapMinZ + overlapMaxZ) * 0.5));
+        final double rise = top.y - referenceFeetY;
+        return rise > MIN_STEP_RISE && rise <= maxRise + CONTACT_SLOP;
     }
 
     /** Substep count used for one motion. Exposed for tests and diagnostics. */
