@@ -12,7 +12,7 @@
 
 > 功能模组可以把 Crythst 作为底层依赖，只取需要的模块；也可以同时使用物理结构、渲染、交互和同步，构建“会移动/会倒塌/可交互的方块世界”。
 >
-> 完整文档已迁移到 **[Crythst-docs](https://github.com/Crythst/Crythst-docs)**，按“从导入到进阶”的顺序组织；本 README 只保留项目入口、快速开始和模块概览。
+> 完整文档已迁移到 **[Crythst-docs](https://crythst.github.io/Crythst-docs/)**（[源码仓库](https://github.com/Crythst/Crythst-docs)），按“从导入到进阶”的顺序组织；本 README 只保留项目入口、快速开始和模块概览。
 >
 > 代码谱系上，Crythst 位于 **Sable（上游）→ sable-port（中游）→ Crythst（下游）** 这条链的末端；它不是前两者的 fork，也不把它们的代码作为依赖。详见 [上中下游关系](#上中下游关系)。
 
