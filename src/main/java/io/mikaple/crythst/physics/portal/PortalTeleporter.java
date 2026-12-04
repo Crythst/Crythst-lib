@@ -331,12 +331,14 @@ public final class PortalTeleporter {
                         }
                     }
 
-                    if (nearPlayer) {
-                        logNearPlayerAttempt(portal, entryPlane, (ServerPlayer) entity,
-                                crossing, beforePoint, afterPoint,
-                                cooldown, true, result);
-                    } else if (crossing != null) {
-                        logCrossingAttempt(portal, entity, crossing, result);
+                    if (crossing != null) {
+                        if (nearPlayer) {
+                            logNearPlayerAttempt(portal, entryPlane, (ServerPlayer) entity,
+                                    crossing, beforePoint, afterPoint,
+                                    cooldown, true, result);
+                        } else {
+                            logCrossingAttempt(portal, entity, crossing, result);
+                        }
                     }
                 }
 
@@ -365,7 +367,7 @@ public final class PortalTeleporter {
             return;
         }
         lastCrossingLogNanos = now;
-        Crythst.LOGGER.info(
+        Crythst.LOGGER.debug(
                 "Crythst portal crossing: portal='{}' entity={} before={} after={} inside={} "
                         + "frontToBack={} result={}",
                 portal.name(),
@@ -394,7 +396,7 @@ public final class PortalTeleporter {
                 ? crossing.inside()
                 : plane.contains(afterPoint, PLANE_THICKNESS);
 
-        Crythst.LOGGER.info(
+        Crythst.LOGGER.debug(
                 "Crythst portal player attempt: portal='{}' player={} signedBefore={} "
                         + "signedAfter={} bodyInside={} eyeInside={} cooldown={} "
                         + "linkResolved={} result={}",
