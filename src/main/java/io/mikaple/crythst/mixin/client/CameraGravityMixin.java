@@ -158,7 +158,7 @@ public abstract class CameraGravityMixin {
             return;
         }
         crythst$lastGravityLogNanos = now;
-        Crythst.LOGGER.info(
+        Crythst.LOGGER.debug(
                 "Crythst gravity camera: q=({}, {}, {}, {}) up=({}, {}, {}) "
                         + "forward=({}, {}, {}) posOffset=({}, {}, {})",
                 fmt(gravity.x), fmt(gravity.y), fmt(gravity.z), fmt(gravity.w),
