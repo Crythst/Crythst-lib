@@ -161,13 +161,21 @@ public final class StructureSyncServer {
     private static void tick(MinecraftServer server) {
         for (ServerLevel level : server.getAllLevels()) {
             final LevelPhysics physics = MinecraftPhysics.getIfPresent(level);
-            final List<ServerPlayer> players = List.copyOf(level.players());
+            final List<ServerPlayer> online = level.players();
+            // Levels without viewers need no diff at all. Their cached state is
+            // dropped; the join path performs a full sync and seeds the state
+            // again, so a later join cannot resend stale geometry.
+            if (online.isEmpty()) {
+                LEVEL_STATES.remove(level.dimension());
+                continue;
+            }
+            final List<ServerPlayer> players = List.copyOf(online);
             final LevelState state = LEVEL_STATES.computeIfAbsent(level.dimension(), key -> new LevelState());
-
-            final List<StructureSnapshot> added = new ArrayList<>();
-            final List<Long> removed = new ArrayList<>();
-            final List<StructurePosePayload.PoseUpdate> poses = new ArrayList<>();
-            final List<StructureBlockEntityUpdate> blockEntityUpdates = new ArrayList<>();
+            state.beginTick();
+            final List<StructureSnapshot> added = state.added;
+            final List<Long> removed = state.removed;
+            final List<StructurePosePayload.PoseUpdate> poses = state.poses;
+            final List<StructureBlockEntityUpdate> blockEntityUpdates = state.blockEntityUpdates;
             diff(physics, state, added, removed, poses, blockEntityUpdates);
 
             if (StructureSyncDebug.enabled() && (!added.isEmpty() || !removed.isEmpty()
@@ -175,10 +183,6 @@ public final class StructureSyncServer {
                 StructureSyncDebug.log("tick {} added={} removed={} poses={} blockEntities={}",
                         level.dimension().identifier(), added.size(), removed.size(), poses.size(),
                         blockEntityUpdates.size());
-            }
-
-            if (players.isEmpty()) {
-                continue;
             }
 
             for (ServerPlayer player : players) {
@@ -231,7 +235,8 @@ public final class StructureSyncServer {
                              List<Long> removed,
                              List<StructurePosePayload.PoseUpdate> poses,
                              List<StructureBlockEntityUpdate> blockEntityUpdates) {
-        final Map<Long, PhysicsStructure> current = new HashMap<>();
+        final Map<Long, PhysicsStructure> current = state.current;
+        current.clear();
         if (physics != null) {
             for (PhysicsStructure structure : physics.structures()) {
                 if (structure != null && !structure.closed()) {
@@ -579,9 +584,38 @@ public final class StructureSyncServer {
             return false;
         }
         PLAYER_SYNC_IDS.put(player.getUUID(), syncId);
+        seedTrackedState(state, physics);
         StructureSyncDebug.log("full sync -> {} dimension={} sync={} structures={} blockEntityFragments={}",
                 player.getUUID(), dimension, syncId, snapshots.size(), blockEntityUpdates.size());
         return true;
+    }
+
+    /**
+     * Matches the delta state to the geometry just sent in a full sync.
+     *
+     * <p>Without this the next tick would see every body as newly added when a
+     * level was previously unobserved (its state was dropped) and send the full
+     * snapshot a second time. Block-entity state is deliberately left alone:
+     * the next tick captures the first full revision for the new session.</p>
+     */
+    private static void seedTrackedState(LevelState state, LevelPhysics physics) {
+        if (state == null) {
+            return;
+        }
+        state.tracked.clear();
+        state.sent.clear();
+        if (physics == null) {
+            return;
+        }
+        for (PhysicsStructure structure : physics.structures()) {
+            if (structure == null || structure.closed()) {
+                continue;
+            }
+            final long bodyId = structure.body().id();
+            state.tracked.put(bodyId, new TrackedStructure(
+                    structure.pose(), structure.volume(), structure.collider()));
+            state.sent.add(bodyId);
+        }
     }
 
     private static boolean sendSnapshotBatches(ServerPlayer player,
@@ -766,5 +800,19 @@ public final class StructureSyncServer {
         private final Map<Long, TrackedStructure> tracked = new HashMap<>();
         private final Set<Long> sent = new HashSet<>();
         private final Map<Long, BodyBlockEntities> blockEntities = new HashMap<>();
+        /** Scratch structures reused by every tick to keep GC pressure flat. */
+        private final Map<Long, PhysicsStructure> current = new HashMap<>();
+        private final List<StructureSnapshot> added = new ArrayList<>();
+        private final List<Long> removed = new ArrayList<>();
+        private final List<StructurePosePayload.PoseUpdate> poses = new ArrayList<>();
+        private final List<StructureBlockEntityUpdate> blockEntityUpdates = new ArrayList<>();
+
+        private void beginTick() {
+            current.clear();
+            added.clear();
+            removed.clear();
+            poses.clear();
+            blockEntityUpdates.clear();
+        }
     }
 }

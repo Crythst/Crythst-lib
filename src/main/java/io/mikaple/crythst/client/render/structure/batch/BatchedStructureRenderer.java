@@ -130,6 +130,8 @@ public final class BatchedStructureRenderer {
     private static final List<StructureBatchCache.Section> FALLBACK_SECTIONS = new ArrayList<>();
     private static final List<StructureBatchCache.Section> SPECIAL_SECTIONS = new ArrayList<>();
     private static final List<StructureRenderState> FALLBACK_BODIES = new ArrayList<>();
+    /** Reused per-frame so large structure lists do not allocate a new set. */
+    private static final Set<Long> SERVER_BODY_IDS = new HashSet<>();
     private static final NetworkStructureSource NETWORK = new NetworkStructureSource();
     private static final StructurePoseMonitor POSE_MONITOR = new StructurePoseMonitor();
     private static final Comparator<StructureBatchCache.Section> NEAR_FIRST =
@@ -331,7 +333,8 @@ public final class BatchedStructureRenderer {
         final long frameNanos = mainFrameNanos == 0L ? frameStart : mainFrameNanos;
         final float alpha = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         final List<PhysicsStructure> structures = ClientPhysicsView.structures();
-        final Set<Long> serverBodyIds = new HashSet<>(Math.max(16, structures.size() * 2));
+        final Set<Long> serverBodyIds = SERVER_BODY_IDS;
+        serverBodyIds.clear();
 
         OPAQUE.clear();
         TRANSLUCENT.clear();

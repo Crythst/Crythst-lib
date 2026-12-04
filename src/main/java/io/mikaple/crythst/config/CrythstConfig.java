@@ -37,7 +37,7 @@ public final class CrythstConfig {
      */
     public double maxFrameSeconds = 0.25;
     public double rebaseDistance = 2048.0;
-    public volatile boolean debug = true;
+    public volatile boolean debug = false;
     public double defaultBlockMass = 1000.0;
     public double defaultFriction = 0.7;
     public double defaultRestitution = 0.0;

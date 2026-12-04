@@ -93,6 +93,12 @@ public final class LevelPhysics implements AutoCloseable {
     private volatile List<PhysicsStructure> renderStructures = List.of();
     private volatile io.mikaple.crythst.physics.debug.PhysicsDebugSnapshot renderDebugSnapshot;
     private volatile List<ForceDebugSnapshot> renderForceSnapshots = List.of();
+    /**
+     * Set by the integrated client while at least one Crythst debug renderer
+     * is visible. Dedicated servers never set it, so debug snapshots and contact
+     * manifolds stay off unless {@code config.debug} explicitly enables them.
+     */
+    private volatile boolean debugPublishing;
 
     private long lastTickNanos = System.nanoTime();
     private boolean closed;
@@ -169,6 +175,27 @@ public final class LevelPhysics implements AutoCloseable {
     }
 
     /**
+     * Enables or disables per-tick debug snapshot publication.
+     *
+     * <p>Called by {@code ClientPhysicsView} only when a Crythst F3 debug
+     * renderer is actually visible. This keeps the server tick path free of
+     * {@code world.debugSnapshot()} and force-group collection during normal
+     * gameplay and on dedicated servers.</p>
+     */
+    public void setDebugPublishing(boolean value) {
+        debugPublishing = value;
+        if (!value && !config.debug) {
+            renderDebugSnapshot = null;
+            renderForceSnapshots = List.of();
+        }
+    }
+
+    /** Whether debug snapshots should be refreshed on the server thread. */
+    private boolean debugPublicationEnabled() {
+        return config.debug || debugPublishing;
+    }
+
+    /**
      * Per-structure force/torque snapshots for the {@code crythst:physics_forces}
      * debug layer.
      *
@@ -186,6 +213,10 @@ public final class LevelPhysics implements AutoCloseable {
     }
 
     private void publishForceDebugSnapshots() {
+        if (!debugPublicationEnabled()) {
+            renderForceSnapshots = List.of();
+            return;
+        }
         final List<ForceDebugSnapshot> snapshots =
                 new ArrayList<>(Math.min(structures.size(), MAX_FORCE_DEBUG_STRUCTURES));
         for (PhysicsStructure structure : structures) {
@@ -652,9 +683,10 @@ public final class LevelPhysics implements AutoCloseable {
         if (closed) {
             return;
         }
-        // `/crythst debug` (or config.debug) enables the F3+F6 contact layer.
-        // Bullet only records contacts while this flag is on.
-        world.setDebugContactCapture(config.debug);
+        // `/crythst debug`, config.debug or a visible F3 debug layer enables the
+        // contact snapshot. Bullet only records contacts while this flag is on,
+        // so the normal server tick skips manifold collection entirely.
+        world.setDebugContactCapture(debugPublicationEnabled());
         final long now = System.nanoTime();
         final double wallDelta = Math.max(0.0, (now - lastTickNanos) / 1_000_000_000.0);
         lastTickNanos = now;
@@ -701,8 +733,13 @@ public final class LevelPhysics implements AutoCloseable {
             maxPoseDelta = Math.max(maxPoseDelta, structure.renderPoseTranslationDelta());
             maxPoseAngle = Math.max(maxPoseAngle, structure.renderPoseAngleDelta());
         }
-        renderDebugSnapshot = world.debugSnapshot();
-        publishForceDebugSnapshots();
+        if (debugPublicationEnabled()) {
+            renderDebugSnapshot = world.debugSnapshot();
+            publishForceDebugSnapshots();
+        } else {
+            renderDebugSnapshot = null;
+            renderForceSnapshots = List.of();
+        }
         maybeRebase();
         // Attached host mirrors (item frames, paintings, seats) and their
         // passengers follow the pose that was just published. This runs before
@@ -754,8 +791,13 @@ public final class LevelPhysics implements AutoCloseable {
             maxPoseDelta = Math.max(maxPoseDelta, structure.renderPoseTranslationDelta());
             maxPoseAngle = Math.max(maxPoseAngle, structure.renderPoseAngleDelta());
         }
-        renderDebugSnapshot = world.debugSnapshot();
-        publishForceDebugSnapshots();
+        if (debugPublicationEnabled()) {
+            renderDebugSnapshot = world.debugSnapshot();
+            publishForceDebugSnapshots();
+        } else {
+            renderDebugSnapshot = null;
+            renderForceSnapshots = List.of();
+        }
         if (count > 0) {
             // A manual batch may advance many fixed steps at once. Tick the
             // void level once for the batch to avoid multiplying random ticks

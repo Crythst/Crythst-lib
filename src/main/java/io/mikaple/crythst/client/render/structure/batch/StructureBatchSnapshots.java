@@ -19,6 +19,8 @@ import org.joml.Vector3d;
  * diagnostics and physics consumers but must not be subtracted again.</p>
  */
 final class StructureBatchSnapshots {
+    private static final Vector3d BOUNDS_SCRATCH = new Vector3d();
+
     private StructureBatchSnapshots() {
     }
 
@@ -81,12 +83,14 @@ final class StructureBatchSnapshots {
         double maxY = Double.NEGATIVE_INFINITY;
         double maxZ = Double.NEGATIVE_INFINITY;
         // Aabb#transform in this codebase discards the transformed point, so
-        // apply the pose explicitly here.
+        // apply the pose explicitly here. One scratch point keeps this hot
+        // per-structure path allocation-free apart from the returned Aabb.
         for (int corner = 0; corner < 8; corner++) {
-            final Vector3d point = pose.transformPoint(new Vector3d(
+            BOUNDS_SCRATCH.set(
                     (corner & 1) == 0 ? localMinX : localMaxX,
                     (corner & 2) == 0 ? localMinY : localMaxY,
-                    (corner & 4) == 0 ? localMinZ : localMaxZ));
+                    (corner & 4) == 0 ? localMinZ : localMaxZ);
+            final Vector3d point = pose.transformPoint(BOUNDS_SCRATCH, BOUNDS_SCRATCH);
             minX = Math.min(minX, point.x);
             minY = Math.min(minY, point.y);
             minZ = Math.min(minZ, point.z);

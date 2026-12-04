@@ -359,6 +359,7 @@ final class StructureBatchCache {
 
         // Camera in structure-local voxel coordinates and the optional
         // occlusion BFS result for this frame.
+        final Vector3d frameCameraLocal = new Vector3d();
         double frameCameraVoxelX;
         double frameCameraVoxelY;
         double frameCameraVoxelZ;
@@ -600,7 +601,8 @@ final class StructureBatchCache {
             frameOcclusion = null;
             if (blockScale > 1.0e-9) {
                 final Vector3d local = pose.inverseTransformPoint(
-                        new Vector3d(camera.pos.x, camera.pos.y, camera.pos.z));
+                        frameCameraLocal.set(camera.pos.x, camera.pos.y, camera.pos.z),
+                        frameCameraLocal);
                 final double inverseScale = 1.0 / blockScale;
                 frameCameraVoxelX = local.x * inverseScale;
                 frameCameraVoxelY = local.y * inverseScale;

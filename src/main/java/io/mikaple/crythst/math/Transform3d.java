@@ -95,7 +95,11 @@ public record Transform3d(Vector3d position, Quaterniond rotation) {
     }
 
     public Vector3d inverseTransformPoint(Vector3dc point) {
-        return new Vector3d(point).sub(position).rotate(new Quaterniond(rotation).conjugate());
+        return inverseTransformPoint(point, new Vector3d());
+    }
+
+    public Vector3d inverseTransformPoint(Vector3dc point, Vector3d dest) {
+        return dest.set(point).sub(position).rotate(new Quaterniond(rotation).conjugate());
     }
 
     public Vector3d inverseTransformDirection(Vector3dc direction) {

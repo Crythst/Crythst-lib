@@ -57,9 +57,17 @@ public final class ClientPhysicsView {
             return;
         }
         STRUCTURES = physics.renderStructures();
-        DEBUG = physics.renderDebugSnapshot();
-        TERRAIN = physics.renderTerrainSnapshot();
-        FORCES = physics.renderForceSnapshots();
+        final boolean debugVisible = CrythstDebugEntries.anyRendererEnabled(client.debugEntries);
+        physics.setDebugPublishing(debugVisible);
+        if (debugVisible) {
+            DEBUG = physics.renderDebugSnapshot();
+            TERRAIN = physics.renderTerrainSnapshot();
+            FORCES = physics.renderForceSnapshots();
+        } else {
+            DEBUG = null;
+            TERRAIN = null;
+            FORCES = List.of();
+        }
     }
 
     /**
