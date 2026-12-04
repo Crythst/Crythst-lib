@@ -44,7 +44,6 @@ public final class StructureSnapshotFactory {
         final int[] cells = new int[(int) volumeCells];
         final List<Integer> palette = new ArrayList<>();
         final Map<Integer, Integer> paletteIndex = new HashMap<>();
-        final int fallbackStateId = Block.getId(Blocks.STONE.defaultBlockState());
 
         final int sizeX = bounds.sizeX();
         final int sizeY = bounds.sizeY();
@@ -52,18 +51,26 @@ public final class StructureSnapshotFactory {
         for (int y = bounds.minY(); y < bounds.maxY(); y++) {
             for (int z = bounds.minZ(); z < bounds.maxZ(); z++) {
                 for (int x = bounds.minX(); x < bounds.maxX(); x++) {
-                    if (!volume.isSolid(x, y, z)) {
-                        continue;
-                    }
+                    final boolean solid = volume.isSolid(x, y, z);
                     BlockState state = volume instanceof StatefulVoxelVolume stateful
                             ? stateful.blockState(x, y, z)
                             : null;
                     if (state == null || state.isAir()) {
                         state = StructureBlockStates.get(structure, x, y, z);
                     }
-                    final int stateId = state == null || state.isAir()
-                            ? fallbackStateId
-                            : Block.getId(state);
+                    if (state == null || state.isAir()) {
+                        if (!solid) {
+                            // Non-solid cells (signs, torches, redstone, ...)
+                            // need their states on the client too, otherwise
+                            // network raycasts skip them and the block-entity
+                            // renderer has no state to bind to.
+                            continue;
+                        }
+                        // Plain solid volumes without authored states keep the
+                        // legacy stone fallback.
+                        state = Blocks.STONE.defaultBlockState();
+                    }
+                    final int stateId = Block.getId(state);
                     Integer index = paletteIndex.get(stateId);
                     if (index == null) {
                         if (palette.size() >= StructureSyncLimits.MAX_PALETTE) {

@@ -121,4 +121,73 @@ class VoidMiningSessionTest {
                 session.heartbeat(1L, TARGET_B, TOOL));
         assertFalse(session.active());
     }
+
+    @Test
+    void survivalBreakIsReportedExactlyOnce() {
+        final VoidMiningSession session = new VoidMiningSession();
+        assertEquals(VoidMiningSession.Step.STARTED,
+                session.start(0L, TARGET_A, TOOL, false));
+
+        // One tick before completion still progresses.
+        assertEquals(VoidMiningSession.Step.PROGRESSING,
+                session.tick(1L, 0.75F));
+        assertEquals(VoidMiningSession.Step.BREAK,
+                session.tick(2L, 0.25F));
+        assertTrue(session.completed());
+
+        // Completing, then ticking the same target again must never emit a
+        // second BREAK, even across later game ticks.
+        assertEquals(VoidMiningSession.Step.NONE, session.tick(3L, 1.0F));
+        assertEquals(VoidMiningSession.Step.NONE, session.tick(4L, 1.0F));
+        assertEquals(VoidMiningSession.Step.NONE,
+                session.heartbeat(5L, TARGET_A, TOOL));
+        assertTrue(session.completed());
+    }
+
+    @Test
+    void heartbeatAtTheTimeoutBoundaryStillKeepsTheSessionAlive() {
+        final VoidMiningSession session = new VoidMiningSession();
+        session.start(0L, TARGET_A, TOOL, false);
+
+        final long boundary = VoidMiningSession.HEARTBEAT_TIMEOUT_TICKS;
+        assertTrue(session.active());
+        assertEquals(VoidMiningSession.Step.PROGRESSING,
+                session.tick(boundary, 0.1F));
+        assertEquals(VoidMiningSession.Step.NONE,
+                session.heartbeat(boundary, TARGET_A, TOOL));
+        assertEquals(VoidMiningSession.Step.PROGRESSING,
+                session.tick(boundary + 1L, 0.1F));
+        assertTrue(session.active());
+    }
+
+    @Test
+    void duplicateStartAfterToolChangeStartsTheNewToolAtZero() {
+        final VoidMiningSession session = new VoidMiningSession();
+        session.start(0L, TARGET_A, TOOL, false);
+        session.tick(1L, 0.6F);
+        final Object newTool = new Object();
+
+        assertEquals(VoidMiningSession.Step.STARTED,
+                session.start(2L, TARGET_A, newTool, false));
+        assertEquals(0.0F, session.progress(), 1.0e-6F);
+        // The duplicate START for the new tool is a no-op, not another reset.
+        assertEquals(VoidMiningSession.Step.NONE,
+                session.start(3L, TARGET_A, newTool, false));
+        assertEquals(0.0F, session.progress(), 1.0e-6F);
+    }
+
+    @Test
+    void zeroProgressKeepsTheSessionAliveUntilTheHeartbeatExpires() {
+        final VoidMiningSession session = new VoidMiningSession();
+        session.start(0L, TARGET_A, TOOL, false);
+
+        assertEquals(VoidMiningSession.Step.NONE, session.tick(1L, 0.0F));
+        assertTrue(session.active());
+        assertEquals(VoidMiningSession.Step.PROGRESSING, session.tick(2L, 0.1F));
+
+        assertEquals(VoidMiningSession.Step.EXPIRED,
+                session.tick(2L + VoidMiningSession.HEARTBEAT_TIMEOUT_TICKS + 1L,
+                        0.1F));
+        assertFalse(session.active());
+    }
 }

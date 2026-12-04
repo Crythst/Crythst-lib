@@ -37,15 +37,20 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkLevel;
 import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.Ticket;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.CompoundContainer;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.level.BlockEventData;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
@@ -343,6 +348,28 @@ public final class EmptyPhysicsLevel implements AutoCloseable {
         final boolean nextSolid = next != null && !next.isAir();
         return wasSolid != nextSolid
                 || !Objects.equals(normalizeState(previous), normalizeState(next));
+    }
+
+    /**
+     * Effective chest opener count for a structure snapshot.
+     *
+     * <p>The auxiliary level has no player entities, so vanilla's scheduled
+     * {@code ChestBlockEntity#recheckOpen} can observe zero openers and reset a
+     * live counter while a host player still has the menu open. It can also
+     * leave a negative count after the host menu closes. Host menu lifecycles
+     * are authoritative here: when no host menu contains the chest the lid is
+     * closed, and a stale positive/negative stored count is snapped to zero.
+     * While a menu is open the count is never allowed to fall below the number
+     * of host menus, so an auxiliary recheck cannot close the lid early.</p>
+     *
+     * <p>Pure and testable; the caller supplies the stored vanilla counter and
+     * the number of host player menus currently containing this chest.</p>
+     */
+    static int effectiveChestOpenCount(int hostMenuCount, int storedCount) {
+        if (hostMenuCount <= 0) {
+            return 0;
+        }
+        return Math.max(hostMenuCount, storedCount);
     }
 
     private final AuxiliaryServerLevel level;
@@ -1148,8 +1175,11 @@ public final class EmptyPhysicsLevel implements AutoCloseable {
      * drive the synthetic client-side chest animation.</p>
      *
      * <p>Only registered block-entity positions are inspected (never a whole
-     * chunk scan) and the method is non-loading. Non-chest block entities are
-     * omitted, so an ordinary structure pays nothing beyond this short list.</p>
+     * chunk scan) and the method never loads a chunk. Non-chest block entities
+     * are omitted, so an ordinary structure pays nothing beyond this short
+     * list. A counter that no longer matches any host menu is reconciled
+     * through vanilla's own {@code recheckOpen}, which sees the player-less
+     * void level and snaps it to the real closed state.</p>
      *
      * @return immutable map of structure voxel to chest opener count; empty
      *         when the structure has no live chest block entities
@@ -1173,13 +1203,59 @@ public final class EmptyPhysicsLevel implements AutoCloseable {
             if (data == null) {
                 data = new LinkedHashMap<>();
             }
+            final ChestBlockEntity chest = (ChestBlockEntity) chunk.getBlockEntity(pos);
             final BlockPos local = new BlockPos(
                     structure.volume().bounds().minX() + (pos.getX() - region.baseX),
                     structure.volume().bounds().minY() + (pos.getY() - region.baseY),
                     structure.volume().bounds().minZ() + (pos.getZ() - region.baseZ));
-            data.put(local, ChestBlockEntity.getOpenCount(level, pos));
+            final int hostCount = hostOpenCount(chest);
+            int storedCount = ChestBlockEntity.getOpenCount(level, pos);
+            if (hostCount <= 0 && storedCount != 0) {
+                // Bounded fallback: a menu can disappear without a matching
+                // stopOpen (disconnect, a stale reset, an older negative
+                // count). The void level has no players, so rechecking here
+                // snaps the actual counter back to the real host state instead
+                // of leaving a permanently desynchronised value behind.
+                chest.recheckOpen();
+                storedCount = ChestBlockEntity.getOpenCount(level, pos);
+            }
+            data.put(local, effectiveChestOpenCount(hostCount, storedCount));
         }
         return data == null ? Map.of() : Map.copyOf(data);
+    }
+
+    /**
+     * Number of host players whose current menu container contains this exact
+     * auxiliary chest. Handles both single chests and the compound container
+     * vanilla creates for a double chest. Server-thread only.
+     */
+    private int hostOpenCount(ChestBlockEntity chest) {
+        int count = 0;
+        for (ServerPlayer player : hostLevel.players()) {
+            if (!player.isSpectator()
+                    && player.containerMenu instanceof ChestMenu menu
+                    && containsChest(menu.getContainer(), chest)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static boolean containsChest(Container container, ChestBlockEntity chest) {
+        return container == chest
+                || container instanceof CompoundContainer compound && compound.contains(chest);
+    }
+
+    /** Whether a host menu is currently open on the chest at an auxiliary pos. */
+    private boolean hasOpenHostChest(BlockPos auxiliaryPos) {
+        if (auxiliaryPos == null) {
+            return false;
+        }
+        final LevelChunk chunk = level.getChunkSource().getChunkNow(
+                auxiliaryPos.getX() >> 4, auxiliaryPos.getZ() >> 4);
+        return chunk != null
+                && chunk.getBlockEntity(auxiliaryPos) instanceof ChestBlockEntity chest
+                && hostOpenCount(chest) > 0;
     }
 
     /**
@@ -2071,10 +2147,21 @@ public final class EmptyPhysicsLevel implements AutoCloseable {
         sortDueTicks(due);
         for (ScheduledTick<Block> tick : due) {
             final BlockState state = level.getBlockState(tick.pos());
-            if (state.is(tick.type())) {
-                state.tick(level, tick.pos(), level.getRandom());
-                totalBlockTicks++;
+            if (!state.is(tick.type())) {
+                continue;
             }
+            // ChestBlock#tick calls recheckOpen, which asks the auxiliary level
+            // for nearby players. There are no players in the void copy, so it
+            // would reset a host player's live opener count to zero every five
+            // ticks. Keep the genuine count while a host menu is open; the next
+            // open/close updates it through the normal ContainerOpenersCounter
+            // path. Once no host menu remains, rechecks run again and clean up
+            // any stale counter.
+            if (tick.type() instanceof ChestBlock && hasOpenHostChest(tick.pos())) {
+                continue;
+            }
+            state.tick(level, tick.pos(), level.getRandom());
+            totalBlockTicks++;
         }
     }
 

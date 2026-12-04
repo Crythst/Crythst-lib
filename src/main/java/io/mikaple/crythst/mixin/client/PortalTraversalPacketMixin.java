@@ -3,6 +3,7 @@ package io.mikaple.crythst.mixin.client;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.mikaple.crythst.client.render.portal.PortalCrossingController;
+import io.mikaple.crythst.client.render.portal.PortalViewTransition;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
@@ -30,8 +31,11 @@ public abstract class PortalTraversalPacketMixin {
         final float oldPitch = player.xRotO;
         final boolean result = original.call(target, relatives, entity, interpolate);
         // The packet still controls the current pose and its vanilla ACK. Its
-        // arrival should not erase the start of the local interpolation.
-        player.setOldPosAndRot(oldPosition, oldYaw, oldPitch);
+        // arrival should not erase the start of the local interpolation. Keep
+        // the old yaw on the same turn as the packet yaw so a +/-180 wrap (or
+        // an unwrapped 360-equivalent) cannot make rotLerp take the long way.
+        player.setOldPosAndRot(oldPosition,
+                PortalViewTransition.nearestYaw(player.getYRot(), oldYaw), oldPitch);
         return result;
     }
 }

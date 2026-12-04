@@ -140,6 +140,21 @@ class VoidWorldLogicTest {
     }
 
     @Test
+    void effectiveChestOpenCountTracksHostMenusAndSnapsStaleCounters() {
+        assertEquals(0, EmptyPhysicsLevel.effectiveChestOpenCount(0, 0));
+        assertEquals(0, EmptyPhysicsLevel.effectiveChestOpenCount(0, 3),
+                "a stale positive counter must snap closed when no host menu is open");
+        assertEquals(0, EmptyPhysicsLevel.effectiveChestOpenCount(0, -1),
+                "a negative auxiliary recheck result must not leak to the client");
+        assertEquals(1, EmptyPhysicsLevel.effectiveChestOpenCount(1, 0),
+                "a host menu keeps the lid open even if the void level rechecked to zero");
+        assertEquals(2, EmptyPhysicsLevel.effectiveChestOpenCount(2, 1),
+                "two host menus keep both opener slots");
+        assertEquals(3, EmptyPhysicsLevel.effectiveChestOpenCount(2, 3),
+                "a larger stored count is preserved while host menus are open");
+    }
+
+    @Test
     void shouldMirrorStateDistinguishesAirSolidAndPropertyChanges() {
         final BlockState air = Blocks.AIR.defaultBlockState();
         final BlockState stone = Blocks.STONE.defaultBlockState();

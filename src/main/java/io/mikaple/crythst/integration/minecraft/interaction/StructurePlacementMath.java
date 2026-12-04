@@ -143,14 +143,19 @@ public final class StructurePlacementMath {
 
     /**
      * Equivalent of {@link Direction#orderedByNearest(net.minecraft.world.entity.Entity)}
-     * using a view vector instead of an entity. The result follows the same
-     * branch structure as vanilla: the axes are ordered by the absolute look
-     * component, while each direction keeps the component's sign.
+     * using a view vector instead of an entity.
+     *
+     * <p>The result follows the same branch structure as vanilla and contains
+     * all six directions: the three ordered near axes followed by their
+     * opposites. The full array matters for placement because
+     * {@link net.minecraft.world.item.BlockItem} tries every entry until one
+     * can be placed, and {@code BlockPlaceContext} searches the array for the
+     * clicked face's opposite.</p>
      */
     public static Direction[] orderedLookingDirections(Vector3dc look) {
-        final double x = look.x();
-        final double y = look.y();
-        final double z = look.z();
+        final double x = look == null ? 0.0 : look.x();
+        final double y = look == null ? 0.0 : look.y();
+        final double z = look == null ? 0.0 : look.z();
         final double ax = Math.abs(x);
         final double ay = Math.abs(y);
         final double az = Math.abs(z);
@@ -160,20 +165,28 @@ public final class StructurePlacementMath {
 
         if (ax > az) {
             if (ay > ax) {
-                return new Direction[]{yDir, xDir, zDir};
+                return makeDirectionArray(yDir, xDir, zDir);
             }
             if (az > ay) {
-                return new Direction[]{xDir, zDir, yDir};
+                return makeDirectionArray(xDir, zDir, yDir);
             }
-            return new Direction[]{xDir, yDir, zDir};
+            return makeDirectionArray(xDir, yDir, zDir);
         }
         if (ay > az) {
-            return new Direction[]{yDir, zDir, xDir};
+            return makeDirectionArray(yDir, zDir, xDir);
         }
         if (ax > ay) {
-            return new Direction[]{zDir, xDir, yDir};
+            return makeDirectionArray(zDir, xDir, yDir);
         }
-        return new Direction[]{zDir, yDir, xDir};
+        return makeDirectionArray(zDir, yDir, xDir);
+    }
+
+    private static Direction[] makeDirectionArray(Direction axis1, Direction axis2,
+                                                  Direction axis3) {
+        return new Direction[]{
+                axis1, axis2, axis3,
+                axis3.getOpposite(), axis2.getOpposite(), axis1.getOpposite()
+        };
     }
 
     /**

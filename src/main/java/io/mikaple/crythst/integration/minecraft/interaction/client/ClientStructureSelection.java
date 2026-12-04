@@ -79,7 +79,9 @@ public final class ClientStructureSelection {
         if (player == null || reach <= 0.0) {
             return null;
         }
-        final Vec3 eye = player.getEyePosition();
+        final float partialTicks = Minecraft.getInstance().getDeltaTracker()
+                .getGameTimeDeltaPartialTick(false);
+        final Vec3 eye = PlayerGravity.eyePosition(player, partialTicks);
         return StructureSelection.raycast(views(), eye, PlayerGravity.lookDirection(player), reach);
     }
 

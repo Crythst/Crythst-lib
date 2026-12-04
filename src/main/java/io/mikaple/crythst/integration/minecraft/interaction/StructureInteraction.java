@@ -252,7 +252,7 @@ public final class StructureInteraction {
         if (physics == null) {
             return null;
         }
-        final Vec3 eye = player.getEyePosition();
+        final Vec3 eye = PlayerGravity.eyePosition(player);
         final Vector3d direction = PlayerGravity.lookDirection(player);
         if (direction.lengthSquared() < 1.0e-12) {
             return null;
@@ -831,7 +831,10 @@ public final class StructureInteraction {
         final int x = hit.voxelX();
         final int y = hit.voxelY();
         final int z = hit.voxelZ();
-        if (!volume.bounds().contains(x, y, z) || !volume.isSolid(x, y, z)
+        // Non-solid cells (signs, torches, redstone, ...) have no collider but
+        // still carry an interactive block entity/state. The live auxiliary
+        // block below is the authority for whether the cell can be used.
+        if (!volume.bounds().contains(x, y, z)
                 || !(hit.distance() <= player.blockInteractionRange() + 1.0e-6)
                 || !isStructureInFrontOfRealBlocks(player, hit)) {
             return InteractionResult.PASS;
@@ -938,7 +941,7 @@ public final class StructureInteraction {
             return false;
         }
 
-        final Vec3 eye = player.getEyePosition();
+        final Vec3 eye = PlayerGravity.eyePosition(player);
         final Vector3d look = PlayerGravity.lookDirection(player);
         final double reach = player.blockInteractionRange();
         final Vec3 end = eye.add(look.x * reach, look.y * reach, look.z * reach);
@@ -1140,7 +1143,8 @@ public final class StructureInteraction {
      * closer than a structure behind it.
      */
     public static boolean isStructureInFront(StructureBlockHitResult hit, Vec3 vanillaPoint, ServerPlayer player) {
-        return isStructureInFront(hit, vanillaPoint, player == null ? null : player.getEyePosition());
+        return isStructureInFront(hit, vanillaPoint,
+                player == null ? null : PlayerGravity.eyePosition(player));
     }
 
     /**
@@ -1161,7 +1165,7 @@ public final class StructureInteraction {
         if (hit == null) {
             return false;
         }
-        final Vec3 eye = player.getEyePosition();
+        final Vec3 eye = PlayerGravity.eyePosition(player);
         final Vector3d look = PlayerGravity.lookDirection(player);
         final double reach = player.blockInteractionRange();
         final Vec3 end = eye.add(look.x * reach, look.y * reach, look.z * reach);

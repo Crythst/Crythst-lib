@@ -230,4 +230,19 @@ class EntityStructureRidingMathTest {
         assertEquals(local.y, newLocal.y, 1.0e-9);
         assertEquals(local.z, newLocal.z, 1.0e-9);
     }
+
+    @Test
+    void aVerticallyMovingPlatformKeepsItsPositiveCarryDelta() {
+        final Vector3d local = new Vector3d(2.0, 0.5, -1.0);
+        final Transform3d previous = Transform3d.identity();
+        final Transform3d current = Transform3d.of(new Vector3d(0.0, 0.1, 0.0));
+
+        final Vector3d delta = new Vector3d(current.transformPoint(local))
+                .sub(previous.transformPoint(local));
+
+        assertEquals(0.1, delta.y, 1.0e-9,
+                "a rising platform must keep carrying the entity upward");
+        assertEquals(0.0, delta.x, 1.0e-9);
+        assertEquals(0.0, delta.z, 1.0e-9);
+    }
 }

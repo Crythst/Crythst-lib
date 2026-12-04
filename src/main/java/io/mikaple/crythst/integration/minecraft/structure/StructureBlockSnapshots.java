@@ -316,10 +316,7 @@ public final class StructureBlockSnapshots {
         for (int y = bounds.minY(); y < bounds.maxY(); y++) {
             for (int z = bounds.minZ(); z < bounds.maxZ(); z++) {
                 for (int x = bounds.minX(); x < bounds.maxX(); x++) {
-                    if (!volume.isSolid(x, y, z)) {
-                        continue;
-                    }
-
+                    final boolean solid = volume.isSolid(x, y, z);
                     BlockState state = volume instanceof StatefulVoxelVolume stateful
                             ? stateful.blockState(x, y, z)
                             : null;
@@ -329,12 +326,18 @@ public final class StructureBlockSnapshots {
                         state = StructureBlockStates.get(structure, x, y, z);
                     }
                     if (state == null || state.isAir()) {
+                        if (!solid) {
+                            // Non-solid cells (signs, torches, redstone, ...)
+                            // have no collider but still need a rendering/raycast
+                            // state. Air cells stay empty.
+                            continue;
+                        }
                         state = STONE;
                     }
                     final int localX = x - bounds.minX();
                     final int localY = y - bounds.minY();
                     final int localZ = z - bounds.minZ();
-                    if (state.is(Blocks.MOVING_PISTON)) {
+                    if (solid && state.is(Blocks.MOVING_PISTON)) {
                         final CompoundTag data = blockEntities.get(
                                 new net.minecraft.core.BlockPos(localX, localY, localZ));
                         if (data != null && data.contains("blockState")) {

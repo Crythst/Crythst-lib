@@ -193,10 +193,15 @@ class StructurePlacementVanillaRulesTest {
         assertEquals(180.0f, Math.abs(context.getRotation()), 1.0e-4);
         assertEquals(Direction.NORTH, context.getHorizontalDirection());
         assertEquals(Direction.DOWN, context.getNearestLookingVerticalDirection());
-        // Vanilla moves the clicked face's opposite to the front for a
-        // non-replacing placement, so DOWN (the opposite of the UP face) is
-        // the first candidate even though local look is mostly north.
-        assertEquals(Direction.DOWN, context.getNearestLookingDirection());
+        // getNearestLookingDirection stays in pure look order: local look is
+        // mostly north, so NORTH wins even though the click is on an UP face.
+        assertEquals(Direction.NORTH, context.getNearestLookingDirection());
+        // getNearestLookingDirections is the six-entry candidate array, so
+        // vanilla moves the clicked face's opposite (DOWN) to the front for a
+        // non-replacing placement.
+        final Direction[] candidates = context.getNearestLookingDirections();
+        assertEquals(6, candidates.length);
+        assertEquals(Direction.DOWN, candidates[0]);
     }
 
     private static StructurePlacementContext localContext(BlockHitResult localHit,

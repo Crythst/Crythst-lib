@@ -8,6 +8,7 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -93,5 +94,114 @@ class StructurePlacementMathTest {
     void gridBlockPositionUsesTheVoxelLowerCorner() {
         assertEquals(new BlockPos(12, 64, -3),
                 StructurePlacementMath.gridBlockPos(IDENTITY, 2, 0, 0, 1.0));
+    }
+
+    @Test
+    void yawAndPitchRoundTripVanillaViewVectors() {
+        final float[] yaws = {-135.0f, -90.0f, -45.0f, 0.0f, 45.0f, 90.0f, 135.0f, 180.0f};
+        final float[] pitches = {-90.0f, -45.0f, 0.0f, 30.0f, 90.0f};
+        for (float yaw : yaws) {
+            for (float pitch : pitches) {
+                final Vector3d look = vanillaViewVector(yaw, pitch);
+                assertEquals(wrapDegrees(yaw), wrapDegrees(
+                                StructurePlacementMath.lookYaw(look)), 1.0e-3,
+                        "yaw for " + yaw + "/" + pitch);
+                assertEquals(pitch, StructurePlacementMath.lookPitch(look), 1.0e-3,
+                        "pitch for " + yaw + "/" + pitch);
+                assertEquals(Direction.fromYRot(yaw),
+                        StructurePlacementMath.horizontalDirection(
+                                StructurePlacementMath.lookYaw(look)),
+                        "horizontal direction for " + yaw + "/" + pitch);
+            }
+        }
+    }
+
+    @Test
+    void yawUsesMinecraftSignConvention() {
+        assertEquals(0.0f, StructurePlacementMath.lookYaw(new Vector3d(0.0, 0.0, 1.0)),
+                1.0e-6, "south is yaw 0");
+        assertEquals(-90.0f, StructurePlacementMath.lookYaw(new Vector3d(1.0, 0.0, 0.0)),
+                1.0e-6, "east is yaw -90");
+        assertEquals(90.0f, StructurePlacementMath.lookYaw(new Vector3d(-1.0, 0.0, 0.0)),
+                1.0e-6, "west is yaw 90");
+        assertEquals(180.0f, Math.abs(StructurePlacementMath.lookYaw(
+                        new Vector3d(0.0, 0.0, -1.0))),
+                1.0e-6, "north is yaw +/-180");
+    }
+
+    @Test
+    void pitchUsesMinecraftSignConvention() {
+        assertEquals(90.0f, StructurePlacementMath.lookPitch(new Vector3d(0.0, -1.0, 0.0)),
+                1.0e-6, "looking down is positive pitch");
+        assertEquals(-90.0f, StructurePlacementMath.lookPitch(new Vector3d(0.0, 1.0, 0.0)),
+                1.0e-6, "looking up is negative pitch");
+    }
+
+    @Test
+    void orderedLookingDirectionsContainsAllSixAxesAndOpposites() {
+        final Direction[] directions = StructurePlacementMath.orderedLookingDirections(
+                new Vector3d(0.9, 0.2, -0.3));
+        assertEquals(6, directions.length);
+        for (int i = 0; i < 3; i++) {
+            assertEquals(directions[i].getOpposite(), directions[5 - i],
+                    "entry " + (5 - i) + " must be the opposite of entry " + i);
+        }
+        final boolean[] seen = new boolean[Direction.values().length];
+        for (Direction direction : directions) {
+            assertFalse(seen[direction.ordinal()], "duplicate direction " + direction);
+            seen[direction.ordinal()] = true;
+        }
+        for (boolean value : seen) {
+            assertTrue(value, "every direction must appear once");
+        }
+    }
+
+    @Test
+    void orderedLookingDirectionsOrdersAxesLikeVanilla() {
+        assertArrayEquals(
+                new Direction[]{Direction.SOUTH, Direction.DOWN, Direction.WEST,
+                        Direction.EAST, Direction.UP, Direction.NORTH},
+                StructurePlacementMath.orderedLookingDirections(new Vector3d(0.0, 0.0, 1.0)),
+                "looking south");
+        assertArrayEquals(
+                new Direction[]{Direction.EAST, Direction.DOWN, Direction.NORTH,
+                        Direction.SOUTH, Direction.UP, Direction.WEST},
+                StructurePlacementMath.orderedLookingDirections(new Vector3d(1.0, 0.0, 0.0)),
+                "looking east");
+        assertArrayEquals(
+                new Direction[]{Direction.UP, Direction.SOUTH, Direction.WEST,
+                        Direction.EAST, Direction.NORTH, Direction.DOWN},
+                StructurePlacementMath.orderedLookingDirections(new Vector3d(0.0, 1.0, 0.1)),
+                "looking mostly up");
+        assertArrayEquals(
+                new Direction[]{Direction.DOWN, Direction.SOUTH, Direction.WEST,
+                        Direction.EAST, Direction.NORTH, Direction.UP},
+                StructurePlacementMath.orderedLookingDirections(new Vector3d(0.0, -1.0, 0.1)),
+                "looking mostly down");
+        assertArrayEquals(
+                new Direction[]{Direction.EAST, Direction.NORTH, Direction.UP,
+                        Direction.DOWN, Direction.SOUTH, Direction.WEST},
+                StructurePlacementMath.orderedLookingDirections(new Vector3d(0.9, 0.2, -0.3)),
+                "diagonal look");
+    }
+
+    private static Vector3d vanillaViewVector(float yaw, float pitch) {
+        final double yawRad = Math.toRadians(yaw);
+        final double pitchRad = Math.toRadians(pitch);
+        return new Vector3d(
+                -Math.sin(yawRad) * Math.cos(pitchRad),
+                -Math.sin(pitchRad),
+                Math.cos(yawRad) * Math.cos(pitchRad));
+    }
+
+    private static float wrapDegrees(float degrees) {
+        float wrapped = degrees % 360.0f;
+        if (wrapped >= 180.0f) {
+            wrapped -= 360.0f;
+        }
+        if (wrapped < -180.0f) {
+            wrapped += 360.0f;
+        }
+        return wrapped;
     }
 }

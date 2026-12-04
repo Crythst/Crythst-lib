@@ -49,9 +49,11 @@ final class StructurePlacementContext extends BlockPlaceContext {
         this.localYaw = StructurePlacementMath.lookYaw(look);
         this.localPitch = StructurePlacementMath.lookPitch(look);
         this.horizontalDirection = StructurePlacementMath.horizontalDirection(localYaw);
+        // Keep the look order untouched. Vanilla's getNearestLookingDirection
+        // returns the first element of this order; only
+        // getNearestLookingDirections applies the clicked-face reorder below.
         this.nearestLookingDirections =
-                reorderForClickedFace(StructurePlacementMath.orderedLookingDirections(look),
-                        this.localFace);
+                StructurePlacementMath.orderedLookingDirections(look);
         // The target is always the adjacent/replaceable structure cell, never
         // the clicked voxel itself. Validation owns the replacement decision.
         this.replaceClicked = false;
@@ -108,6 +110,7 @@ final class StructurePlacementContext extends BlockPlaceContext {
 
     @Override
     public Direction getNearestLookingDirection() {
+        // Vanilla does not reorder this accessor for the clicked face.
         return nearestLookingDirections[0];
     }
 
@@ -118,7 +121,7 @@ final class StructurePlacementContext extends BlockPlaceContext {
 
     @Override
     public Direction[] getNearestLookingDirections() {
-        return nearestLookingDirections.clone();
+        return reorderForClickedFace(nearestLookingDirections, localFace).clone();
     }
 
     @Override

@@ -197,6 +197,40 @@ class StructureRaycasterTest {
     }
 
     @Test
+    void nonSolidSignWithAVisualShapeIsSelectable() {
+        final BlockState sign = Blocks.OAK_SIGN.defaultBlockState();
+        // Non-zero bounds and a non-solid sign cell: the hit must report the
+        // absolute structure-local voxel, not an index relative to the bounds.
+        final IntBounds3 bounds = new IntBounds3(-3, -2, 2, -1, 0, 4);
+        final StructureVoxelView view = view(Transform3d.identity(), 1.0, bounds,
+                (x, y, z) -> x == -2 && y == -1 && z == 3
+                        ? sign : Blocks.AIR.defaultBlockState());
+
+        final StructureBlockHitResult hit = StructureRaycaster.nearest(
+                List.of(view), new Vec3(-5.0, -0.5, 3.5), new Vec3(0.0, -0.5, 3.5));
+
+        assertNotNull(hit);
+        assertEquals(-2, hit.voxelX());
+        assertEquals(-1, hit.voxelY());
+        assertEquals(3, hit.voxelZ());
+        assertEquals(Direction.WEST, hit.localFace());
+        // The sign's eight-pixel column starts a quarter voxel into the cell,
+        // so the hit must lie on that visual surface rather than the cell edge.
+        assertEquals(-1.75, hit.getLocation().x, EPSILON);
+        assertEquals(sign, hit.blockState());
+    }
+
+    @Test
+    void nonSolidNonBlockEntityCellsDoNotCaptureTheRay() {
+        final StructureVoxelView view = view(Transform3d.identity(), 1.0,
+                new IntBounds3(0, 0, 0, 1, 1, 1),
+                Blocks.TORCH.defaultBlockState());
+
+        assertNull(StructureRaycaster.nearest(
+                List.of(view), new Vec3(-1.0, 0.5, 0.5), new Vec3(2.0, 0.5, 0.5)));
+    }
+
+    @Test
     void slabHitUsesTheShapeSurfaceInsteadOfTheCellBoundary() {
         final BlockState slab = Blocks.STONE_SLAB.defaultBlockState()
                 .setValue(SlabBlock.TYPE, SlabType.BOTTOM);

@@ -383,25 +383,75 @@ public final class StructureOperationRedirector {
         final ServerPlayerGameMode gameMode = player.gameMode;
         final LevelPhysics physics = MinecraftPhysics.getIfPresent(hostLevel);
         final EmptyPhysicsLevel auxiliary = physics == null ? null : physics.auxiliaryLevel();
-        final BlockState previous = mapped.live().state();
+        if (physics == null || auxiliary == null) {
+            miningDebug("reject body #%d: no auxiliary physics level",
+                    mapped.structure().body().id());
+            return Result.of(Status.NOT_HANDLED);
+        }
+        // Do not trust a Mapped captured before a physics tick. The region may
+        // have been re-copied, split or unloaded; breaking the stale coordinate
+        // would remove a different voxel and then report success. Re-resolve
+        // the live block for this exact structure voxel before touching it.
+        final EmptyPhysicsLevel.LiveBlock live = physics.liveBlock(
+                mapped.structure(), mapped.voxelX(), mapped.voxelY(), mapped.voxelZ());
+        if (live == null || live.state().isAir()) {
+            miningDebug("reject body #%d voxel=%d,%d,%d: no live auxiliary block",
+                    mapped.structure().body().id(), mapped.voxelX(), mapped.voxelY(),
+                    mapped.voxelZ());
+            return Result.of(Status.NOT_HANDLED);
+        }
+        final EmptyPhysicsLevel.RegionView region = auxiliary.regionView(mapped.structure());
+        final var bounds = mapped.structure().volume().bounds();
+        if (region == null
+                || region.volumeMinX() != bounds.minX()
+                || region.volumeMinY() != bounds.minY()
+                || region.volumeMinZ() != bounds.minZ()
+                || region.sizeX() != bounds.sizeX()
+                || region.sizeY() != bounds.sizeY()
+                || region.sizeZ() != bounds.sizeZ()) {
+            // The auxiliary copy no longer describes this volume. The caller
+            // can fall back to the custom edit (or refresh the region) instead
+            // of deleting an unrelated voxel.
+            miningDebug("reject body #%d voxel=%d,%d,%d: stale auxiliary region",
+                    mapped.structure().body().id(), mapped.voxelX(), mapped.voxelY(),
+                    mapped.voxelZ());
+            return Result.of(Status.NOT_HANDLED);
+        }
+        final BlockPos expectedPos = region.toAuxiliaryVoxel(
+                mapped.voxelX(), mapped.voxelY(), mapped.voxelZ());
+        if (expectedPos == null || !expectedPos.equals(live.pos())) {
+            // The live block was resolved from a different coordinate than the
+            // requested structure voxel. Breaking it would delete the wrong
+            // block, so let the custom fallback handle this stale mapping.
+            miningDebug("reject body #%d voxel=%d,%d,%d: aux pos %s != expected %s",
+                    mapped.structure().body().id(), mapped.voxelX(), mapped.voxelY(),
+                    mapped.voxelZ(), live.pos(), expectedPos);
+            return Result.of(Status.NOT_HANDLED);
+        }
+        final BlockState previous = live.state();
         // Capture the pose and voxel before the break. A split/reindex may
         // remove the original auxiliary region in finish(), which used to make
         // the projected break sound/particles disappear exactly on fractures.
-        final BlockPos breakPos = mapped.live().pos();
+        final BlockPos breakPos = live.pos();
         final Transform3d feedbackPose = mapped.structure().pose();
-        final boolean projecting = physics != null
-                && physics.beginAuxiliaryAudioProjection(mapped.structure());
+        final boolean projecting = physics.beginAuxiliaryAudioProjection(mapped.structure());
         boolean destroyed = false;
+        boolean removed = false;
         try {
-            gameMode.setLevel(mapped.live().level());
-            if (auxiliary != null) {
-                // Vanilla skips Block.playerDestroy (and therefore the 2001
-                // destroy event) in creative and when the tool is wrong. Emit
-                // exactly one host-side event ourselves instead of relying on
-                // client prediction, which is disabled for structure attacks.
-                auxiliary.beginSuppressBreakFeedback();
-            }
+            gameMode.setLevel(live.level());
+            // Vanilla skips Block.playerDestroy (and therefore the 2001
+            // destroy event) in creative and when the tool is wrong. Emit
+            // exactly one host-side event ourselves instead of relying on
+            // client prediction, which is disabled for structure attacks.
+            auxiliary.beginSuppressBreakFeedback();
             destroyed = gameMode.destroyBlock(breakPos);
+            removed = destroyed && live.level().getBlockState(breakPos) != previous;
+            if (destroyed && !removed) {
+                miningDebug("body #%d voxel=%d,%d,%d aux pos=%s: destroyBlock "
+                                + "returned true but state did not change",
+                        mapped.structure().body().id(), mapped.voxelX(),
+                        mapped.voxelY(), mapped.voxelZ(), breakPos);
+            }
             if (destroyed) {
                 StructureFeedback.breakBlock(hostLevel, feedbackPose,
                         mapped.voxelX(), mapped.voxelY(), mapped.voxelZ(),
@@ -412,17 +462,29 @@ public final class StructureOperationRedirector {
                     mapped.structure().body().id(), t);
             return Result.of(Status.FAILED);
         } finally {
-            if (auxiliary != null) {
-                auxiliary.endSuppressBreakFeedback();
-            }
+            auxiliary.endSuppressBreakFeedback();
             gameMode.setLevel(hostLevel);
             if (projecting) {
                 physics.endAuxiliaryAudioProjection();
             }
             finish(player, hostLevel);
         }
-        return new Result(destroyed ? Status.HANDLED : Status.FAILED,
-                destroyed ? InteractionResult.SUCCESS : InteractionResult.FAIL);
+        final boolean wasSolid = !mapped.structure().closed()
+                && mapped.structure().volume().isSolid(
+                        mapped.voxelX(), mapped.voxelY(), mapped.voxelZ());
+        miningDebug("break body #%d voxel=%d,%d,%d aux=%s destroyed=%s removed=%s "
+                        + "mirrored=%s",
+                mapped.structure().body().id(), mapped.voxelX(), mapped.voxelY(),
+                mapped.voxelZ(), breakPos, destroyed, removed, !wasSolid);
+        final boolean handled = destroyed && removed;
+        return new Result(handled ? Status.HANDLED : Status.FAILED,
+                handled ? InteractionResult.SUCCESS : InteractionResult.FAIL);
+    }
+
+    private static void miningDebug(String format, Object... args) {
+        if (Boolean.getBoolean("crythst.mining.debug")) {
+            Crythst.LOGGER.info("Crythst mining " + format, args);
+        }
     }
 
     /**

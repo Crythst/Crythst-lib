@@ -234,12 +234,11 @@ public final class StructureRaycaster {
         double cellDistance = enter;
 
         while (bounds.contains(x, y, z)) {
-            if (view.isSolid(x, y, z)) {
-                final LocalHit hit = hitCell(view, x, y, z, origin, direction,
-                        maxDistance, face);
-                if (hit != null) {
-                    return hit;
-                }
+            final boolean solid = view.isSolid(x, y, z);
+            final LocalHit hit = hitCell(view, x, y, z, origin, direction,
+                    maxDistance, face, solid);
+            if (hit != null) {
+                return hit;
             }
             if (cellDistance >= maxDistance) {
                 return null;
@@ -273,9 +272,25 @@ public final class StructureRaycaster {
      */
     private static @Nullable LocalHit hitCell(StructureVoxelView view, int x, int y, int z,
                                               Vector3d origin, Vector3d direction,
-                                              double maxDistance, Direction cellFace) {
+                                              double maxDistance, Direction cellFace,
+                                              boolean solid) {
+        final BlockState state = view.blockState(x, y, z);
+        if (state == null || state.isAir()) {
+            return null;
+        }
+        if (!solid && !state.hasBlockEntity()) {
+            // Non-solid, non-block-entity cells (air-like or marker states)
+            // are not clickable. Signs, banners and other interactive BEs are.
+            return null;
+        }
         final VoxelShape shape = StructureVoxelShapes.localShape(view, x, y, z);
         if (shape.isEmpty()) {
+            // Non-solid cells with no outline are still selectable when they
+            // have a block entity (signs, banners, ...), but ordinary air-like
+            // cells must not block the ray.
+            if (!solid && !state.hasBlockEntity()) {
+                return null;
+            }
             return hitBox(origin, direction,
                     x, y, z, x + 1.0, y + 1.0, z + 1.0,
                     maxDistance, cellFace, x, y, z);

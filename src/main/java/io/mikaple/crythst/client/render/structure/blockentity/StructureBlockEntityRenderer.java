@@ -187,7 +187,7 @@ public final class StructureBlockEntityRenderer {
         for (Entry entry : cached.entries) {
             entry.syncAnimation(cached.openCounts.getOrDefault(entry.packedLocal(), -1));
             final Matrix4f matrix = StructureOutlineTransform.cameraRelativeMatrix(
-                    pose, entry.localX, entry.localY, entry.localZ,
+                    pose, entry.voxelX, entry.voxelY, entry.voxelZ,
                     blockScale, cameraPos);
             poseStack.pushPose();
             try {
@@ -306,7 +306,8 @@ public final class StructureBlockEntityRenderer {
                     worldPos, state, data, level.registryAccess());
             if (blockEntity != null) {
                 blockEntity.setLevel(level);
-                return new Entry(localX, localY, localZ, blockEntity);
+                return new Entry(localX, localY, localZ,
+                        voxelX, voxelY, voxelZ, blockEntity);
             }
         } catch (RuntimeException ignored) {
             // Missing/invalid modded NBT; fall back to the block model.
@@ -319,16 +320,26 @@ public final class StructureBlockEntityRenderer {
     }
 
     private static final class Entry {
+        /** Snapshot-local coordinates, used for animation/open-count keys. */
         private final int localX;
         private final int localY;
         private final int localZ;
+        /** Absolute structure voxel coordinates, used by the render pose. */
+        private final int voxelX;
+        private final int voxelY;
+        private final int voxelZ;
         private final BlockEntity blockEntity;
         private int lastOpenCount = -1;
 
-        private Entry(int localX, int localY, int localZ, BlockEntity blockEntity) {
+        private Entry(int localX, int localY, int localZ,
+                      int voxelX, int voxelY, int voxelZ,
+                      BlockEntity blockEntity) {
             this.localX = localX;
             this.localY = localY;
             this.localZ = localZ;
+            this.voxelX = voxelX;
+            this.voxelY = voxelY;
+            this.voxelZ = voxelZ;
             this.blockEntity = blockEntity;
         }
 

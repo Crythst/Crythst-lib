@@ -61,10 +61,18 @@ public final class StructureMiningController {
     private static final MiningProgress PROGRESS = new MiningProgress();
     /** Vanilla creative destroy delay (MultiPlayerGameMode.destroyDelay). */
     private static final int CREATIVE_DESTROY_DELAY = 5;
+    /**
+     * How many client ticks a held session survives a missing crosshair hit
+     * before a STOP is sent. Server TICK heartbeats are authoritative; this
+     * only stops one bad frame or a ray quantisation miss from cancelling a
+     * long-press while the player is still holding attack on the same voxel.
+     */
+    private static final int MISSING_TARGET_GRACE_TICKS = 4;
 
     private static @Nullable Target currentTarget;
     private static @Nullable ItemStack currentTool;
     private static int lastTick = Integer.MIN_VALUE;
+    private static int missingTargetTicks;
     private static boolean completed;
     private static boolean creativeStarted;
     private static int creativeDelay;
@@ -91,11 +99,43 @@ public final class StructureMiningController {
             // Defensive reset for a cancelled callback or a crosshair that
             // moved off the structure without another pre-attack invocation.
             final StructureBlockHitResult hit = ClientStructureSelection.current(client);
-            if (hit == null || currentTarget == null || !currentTarget.matches(hit)
-                    || !CrythstFabric.config().structureBlockInteractionEnabled) {
+            if (!CrythstFabric.config().structureBlockInteractionEnabled) {
                 stop();
+                return;
+            }
+            if (hit == null || currentTarget == null || !currentTarget.matches(hit)) {
+                // A single miss must not send STOP: the server keeps the
+                // session alive through TICK heartbeats and only a persistent
+                // target loss releases the held attack. If the grace runs out,
+                // missedTarget() sets stopRequested for flushMiningStop().
+                missedTarget();
+            } else {
+                missingTargetTicks = 0;
             }
         });
+    }
+
+    /**
+     * Records one held tick whose crosshair did not resolve to the active
+     * structure target. Returns {@link Update#TICK} during the grace window so
+     * the caller can send a heartbeat, then {@link Update#STOP} once the target
+     * is genuinely lost.
+     */
+    public static Update missedTarget() {
+        if (currentTarget == null) {
+            return Update.NONE;
+        }
+        if (++missingTargetTicks <= MISSING_TARGET_GRACE_TICKS) {
+            return Update.TICK;
+        }
+        clear();
+        stopRequested = true;
+        return Update.STOP;
+    }
+
+    /** Whether a local held-mining target/session currently exists. */
+    public static boolean hasTarget() {
+        return currentTarget != null;
     }
 
     /**
@@ -115,6 +155,7 @@ public final class StructureMiningController {
             return Update.NONE;
         }
         lastTick = player.tickCount;
+        missingTargetTicks = 0;
         if (creativeDelay > 0) {
             // Mirror vanilla MultiPlayerGameMode: the creative destroy delay
             // ticks down before the next continueDestroyBlock.
@@ -239,6 +280,7 @@ public final class StructureMiningController {
         PROGRESS.reset();
         currentTarget = null;
         currentTool = null;
+        missingTargetTicks = 0;
         completed = false;
         creativeStarted = false;
         creativeDelay = 0;

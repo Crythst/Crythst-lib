@@ -8,6 +8,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Pure pose math for the structure outline. No client or level is needed: the
@@ -29,6 +30,37 @@ class StructureOutlineTransformTest {
                 transform(matrix, new Vector3d()));
         assertVector(new Vector3d(3.0, 2.0, 0.0).sub(camera),
                 transform(matrix, new Vector3d(1.0, 1.0, 1.0)));
+    }
+
+    @Test
+    void snapshotLocalCoordinatesMustIncludeTheAbsoluteVoxelOrigin() {
+        final Transform3d pose = Transform3d.of(
+                new Vector3d(-7.5, 12.0, 40.25),
+                new Quaterniond().rotateY(Math.toRadians(23.0)));
+        final Vector3d camera = new Vector3d(-6.0, 10.0, 39.0);
+        final double scale = 0.75;
+        final int minX = 11;
+        final int minY = -4;
+        final int minZ = 9;
+        final int localX = 2;
+        final int localY = 3;
+        final int localZ = 1;
+
+        final Matrix4f absolute = StructureOutlineTransform.cameraRelativeMatrix(
+                pose, minX + localX, minY + localY, minZ + localZ, scale, camera);
+        final Vector3d expected = pose.transformPoint(new Vector3d(
+                (minX + localX) * scale,
+                (minY + localY) * scale,
+                (minZ + localZ) * scale)).sub(camera);
+        assertVector(expected, transform(absolute, new Vector3d()));
+
+        // Using only the snapshot-local key (a common off-by-bounds bug) puts
+        // the block at the wrong world position whenever min != 0.
+        final Matrix4f localOnly = StructureOutlineTransform.cameraRelativeMatrix(
+                pose, localX, localY, localZ, scale, camera);
+        final Vector3d wrong = transform(localOnly, new Vector3d());
+        assertTrue(wrong.distance(expected) > 1.0e-3,
+                "snapshot-local coordinates must not be used as absolute voxels");
     }
 
     @Test

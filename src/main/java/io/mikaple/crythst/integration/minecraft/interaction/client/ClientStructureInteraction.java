@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.protocol.game.ServerboundPunchPacket;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
@@ -41,6 +42,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class ClientStructureInteraction {
     private static final AtomicBoolean REGISTERED = new AtomicBoolean();
+    /** Last client tick that received a mining swing, including creative delay ticks. */
+    private static int lastSwingTick = Integer.MIN_VALUE;
 
     private ClientStructureInteraction() {
     }
@@ -94,6 +97,23 @@ public final class ClientStructureInteraction {
         final StructureMiningController.AttackRoute route =
                 StructureMiningController.route(structureHit != null, waterHit != null);
         if (route == StructureMiningController.AttackRoute.PASS) {
+            // A single frame without a structure hit must not release the
+            // server session. Keep sending TICK heartbeats during a short grace
+            // window while the attack key is still held; the server performs
+            // its own authoritative reach/occlusion validation every tick.
+            if (StructureMiningController.hasTarget() && client.options.keyAttack.isDown()) {
+                final StructureMiningController.Update grace =
+                        StructureMiningController.missedTarget();
+                if (grace == StructureMiningController.Update.TICK) {
+                    swingForMining(player);
+                    send(player, StructureAction.TICK_MINE, false);
+                    return true;
+                }
+                StructureMiningController.consumeStopRequest();
+                stopMiningEffects(player);
+                send(player, StructureAction.STOP_MINE, false);
+                return true;
+            }
             stopMining(player);
             return false;
         }
@@ -115,14 +135,25 @@ public final class ClientStructureInteraction {
                     StructureMiningController.consumeStopRequest();
                     send(player, StructureAction.STOP_MINE, false);
                     send(player, StructureAction.START_MINE);
+                    swingForMining(player);
+                    tickMiningEffects(client, player, structureHit);
                 }
-                case TICK -> send(player, StructureAction.TICK_MINE, false);
+                case TICK -> {
+                    send(player, StructureAction.TICK_MINE, false);
+                    swingForMining(player);
+                    tickMiningEffects(client, player, structureHit);
+                }
                 case STOP -> {
                     StructureMiningController.consumeStopRequest();
+                    stopMiningEffects(player);
                     send(player, StructureAction.STOP_MINE, false);
                 }
                 case NONE -> {
-                    // Progress is rendered by StructureBreakOverlay.
+                    // Creative's five-tick destroy delay still swings every
+                    // tick in vanilla, even though no new break starts.
+                    if (player.gameMode().isCreative()) {
+                        swingForMining(player);
+                    }
                 }
             }
             // Suppress vanilla block breaking while the crosshair is on a
@@ -139,6 +170,57 @@ public final class ClientStructureInteraction {
     }
 
     /**
+     * Mirrors vanilla {@code stopDestroyBlock}: the held-mining effects stop
+     * and, for a survival destroy, the local attack-strength timer restarts.
+     * Creative mining is instabuild and never enters that state.
+     */
+    private static void stopMiningEffects(LocalPlayer player) {
+        StructureMiningEffects.stop();
+        lastSwingTick = Integer.MIN_VALUE;
+        // Vanilla only resets the attack-strength timer when stopDestroyBlock
+        // actually has an active survival destroy. Creative's instabuild path
+        // never sets isDestroying, so releasing a creative break must not
+        // restart the attack cooldown.
+        if (player != null && !player.gameMode().isCreative()) {
+            player.resetAttackStrengthTicker();
+        }
+    }
+
+    /**
+     * Hit debris and sound are survival mining feedback. Creative breaks
+     * instantly; vanilla only emits the break burst from the block removal,
+     * not a per-tick hit effect.
+     */
+    private static void tickMiningEffects(Minecraft client, LocalPlayer player,
+                                          StructureBlockHitResult hit) {
+        if (!player.gameMode().isCreative()) {
+            StructureMiningEffects.tick(client, hit);
+        }
+    }
+
+    /**
+     * Replays the arm swing vanilla would perform for a successful
+     * {@code continueDestroyBlock}. The pre-attack callback cancels vanilla's
+     * attack path, so without this the held structure break has no first-person
+     * hand animation. The item's own attack animation is used to match vanilla
+     * for modded tools.
+     */
+    private static void swingForMining(LocalPlayer player) {
+        if (player == null || player.tickCount == lastSwingTick) {
+            return;
+        }
+        lastSwingTick = player.tickCount;
+        player.swing(InteractionHand.MAIN_HAND,
+                player.getMainHandItem().getAttackAnimation(), false);
+        // Vanilla sends this punch packet after a successful held-block tick;
+        // it makes the server broadcast the swing to other players and resets
+        // the attack-strength timer exactly like vanilla mining.
+        if (player.connection != null) {
+            player.connection.send(ServerboundPunchPacket.INSTANCE);
+        }
+    }
+
+    /**
      * END_CLIENT_TICK flush for a STOP requested by the controller's release
      * or target-loss reset.
      */
@@ -147,6 +229,7 @@ public final class ClientStructureInteraction {
             return;
         }
         final LocalPlayer player = client.player;
+        stopMiningEffects(player);
         if (player != null && ClientPlayNetworking.canSend(StructureActionPayload.TYPE)) {
             ClientPlayNetworking.send(new StructureActionPayload(StructureAction.STOP_MINE));
         }
@@ -158,6 +241,7 @@ public final class ClientStructureInteraction {
     private static void stopMining(LocalPlayer player) {
         if (StructureMiningController.stop() == StructureMiningController.Update.STOP) {
             StructureMiningController.consumeStopRequest();
+            stopMiningEffects(player);
             if (player != null && ClientPlayNetworking.canSend(StructureActionPayload.TYPE)) {
                 ClientPlayNetworking.send(new StructureActionPayload(StructureAction.STOP_MINE));
             }
@@ -252,7 +336,9 @@ public final class ClientStructureInteraction {
 
     private static BlockHitResult blockHit(LocalPlayer player, double reach,
                                            ClipContext.Fluid fluidMode) {
-        final Vec3 eye = player.getEyePosition();
+        final float partialTicks = Minecraft.getInstance().getDeltaTracker()
+                .getGameTimeDeltaPartialTick(false);
+        final Vec3 eye = PlayerGravity.eyePosition(player, partialTicks);
         final Vector3d look = PlayerGravity.lookDirection(player);
         final Vec3 end = eye.add(look.x * reach, look.y * reach, look.z * reach);
         return player.level().clip(new ClipContext(
