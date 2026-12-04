@@ -472,6 +472,41 @@ public final class StructureBlockHooks {
                 final BlockPhysicsProfile profile = profile(states, level, x, y, z);
                 return profile == null ? null : profile.toMaterial();
             }
+
+            @Override
+            public long contentHash(VoxelVolume ignored) {
+                // A live level can feed dynamic colliders with world-dependent
+                // data, so only structure-local state is safe to share.
+                if (level != null) {
+                    return 0L;
+                }
+                long hash = 0x9E3779B97F4A7C15L;
+                final var bounds = volume.bounds();
+                for (int y = bounds.minY(); y < bounds.maxY(); y++) {
+                    for (int z = bounds.minZ(); z < bounds.maxZ(); z++) {
+                        for (int x = bounds.minX(); x < bounds.maxX(); x++) {
+                            if (!volume.isSolid(x, y, z)) {
+                                continue;
+                            }
+                            final BlockState state = states.stateAt(x, y, z);
+                            if (state != null) {
+                                // Author hooks may consult external state, so
+                                // only vanilla automatic shapes are shareable.
+                                final BlockStructureHooks blockHooks = hooksFor(state);
+                                if (blockHooks.dynamicCollider() != null
+                                        || blockHooks.collisionShape() != null
+                                        || blockHooks.centerOfMass() != null
+                                        || blockHooks.physicsProperties() != null) {
+                                    return 0L;
+                                }
+                            }
+                            hash = (hash ^ (state == null ? 0 : Block.getId(state)))
+                                    * 0x100000001B3L;
+                        }
+                    }
+                }
+                return hash;
+            }
         };
     }
 

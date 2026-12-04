@@ -17,6 +17,7 @@ import io.mikaple.crythst.physics.voxel.MutableVoxelVolume;
 import io.mikaple.crythst.physics.voxel.VoxelBox;
 import io.mikaple.crythst.physics.voxel.VoxelColliderBuilder;
 import io.mikaple.crythst.physics.voxel.VoxelColliderData;
+import io.mikaple.crythst.physics.voxel.VoxelColliderHooks;
 import io.mikaple.crythst.physics.voxel.VoxelColliderOptions;
 import io.mikaple.crythst.physics.voxel.VoxelVolume;
 import io.mikaple.crythst.physics.voxel.VoxelVolumes;
@@ -543,7 +544,7 @@ public final class StructureSplitter {
      */
     static boolean isBuildable(VoxelVolume volume, VoxelColliderOptions options) {
         try {
-            final VoxelColliderData collider = VoxelColliderBuilder.build(volume, options,
+            final VoxelColliderData collider = VoxelColliderBuilder.buildCached(volume, options,
                     StructureBlockHooks.colliderHooks(volume));
             return collider.mass() > 0.0 && !collider.isEmpty();
         } catch (RuntimeException e) {
@@ -715,7 +716,8 @@ public final class StructureSplitter {
         }
         final VoxelVolume componentVolume = VoxelVolumes.solid(bounds,
                 cell -> solid[index(bounds, cell.x(), cell.y(), cell.z())]);
-        return VoxelColliderBuilder.build(componentVolume, VoxelColliderOptions.DEFAULT).boxes();
+        return VoxelColliderBuilder.buildCached(componentVolume, VoxelColliderOptions.DEFAULT,
+                VoxelColliderHooks.NONE).boxes();
     }
 
     private static BlockState stateAt(PhysicsStructure structure, VoxelVolume volume, Cell cell) {

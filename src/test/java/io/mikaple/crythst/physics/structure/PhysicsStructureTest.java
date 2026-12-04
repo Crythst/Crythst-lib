@@ -1,5 +1,6 @@
 package io.mikaple.crythst.physics.structure;
 
+import io.mikaple.crythst.integration.minecraft.StatefulVoxelVolume;
 import io.mikaple.crythst.math.Transform3d;
 import io.mikaple.crythst.physics.bullet.BulletPhysicsEngine;
 import io.mikaple.crythst.physics.material.PhysicsMaterial;
@@ -8,8 +9,13 @@ import io.mikaple.crythst.physics.voxel.MutableVoxelVolume;
 import io.mikaple.crythst.physics.voxel.VoxelVolumes;
 import io.mikaple.crythst.physics.world.PhysicsWorld;
 import io.mikaple.crythst.physics.world.WorldSettings;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,6 +23,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PhysicsStructureTest {
+    @BeforeAll
+    static void bootstrapMinecraftRegistries() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
     @Test
     void tiltedStructureFallsAndKeepsItsRenderPose() {
         try (PhysicsWorld world = BulletPhysicsEngine.create().createWorld(WorldSettings.defaults())) {
@@ -123,6 +135,41 @@ class PhysicsStructureTest {
                     "resting structure moved " + maxDelta + " m between ticks");
 
             floor.close();
+            structure.close();
+        }
+    }
+
+    @Test
+    void reindexingUnchangedStatefulVolumeIsANoOp() {
+        try (PhysicsWorld world = BulletPhysicsEngine.create().createWorld(WorldSettings.defaults())) {
+            final IntBounds3 bounds = new IntBounds3(0, 0, 0, 2, 1, 1);
+            final BlockState stone = Blocks.STONE.defaultBlockState();
+            final StatefulVoxelVolume volume = new StatefulVoxelVolume() {
+                @Override
+                public IntBounds3 bounds() {
+                    return bounds;
+                }
+
+                @Override
+                public boolean isSolid(int x, int y, int z) {
+                    return bounds.contains(x, y, z);
+                }
+
+                @Override
+                public BlockState blockState(int x, int y, int z) {
+                    return bounds.contains(x, y, z) ? stone : Blocks.AIR.defaultBlockState();
+                }
+            };
+            final PhysicsStructure structure = new PhysicsStructure(world,
+                    StructureDef.builder(volume)
+                            .pose(Transform3d.of(new Vector3d(0.0, 4.0, 0.0)))
+                            .build());
+
+            final long revision = structure.contentRevision();
+            structure.reindex(volume);
+            assertEquals(revision, structure.contentRevision(),
+                    "an unchanged stateful volume must not invalidate the body");
+
             structure.close();
         }
     }

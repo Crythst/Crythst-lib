@@ -62,6 +62,8 @@ public final class PhysicsStructure implements AutoCloseable {
      * refresh and cleared by {@link #reindex(VoxelVolume)} and {@link #close()}.
      */
     private volatile List<BlockEntityStructureActor> blockEntityActors = List.of();
+    /** Last visual-content hash for stateful volumes, or {@code 0}. */
+    private long volumeContentHash;
     /** Incremented whenever the voxel content is rebuilt or edited. */
     private volatile long contentRevision;
     /** Incremented when mirrored block-entity NBT changes. */
@@ -74,8 +76,10 @@ public final class PhysicsStructure implements AutoCloseable {
         this.colliderOptions = definition.colliderOptions();
         this.blockScale = definition.colliderOptions().blockScale();
         this.massScale = definition.massScale();
-        this.collider = VoxelColliderBuilder.build(definition.volume(), definition.colliderOptions(),
+        this.collider = VoxelColliderBuilder.buildCached(definition.volume(), definition.colliderOptions(),
                 StructureBlockHooks.colliderHooks(definition.volume()));
+        this.volumeContentHash = definition.volume().contentHashIncludesVisualState()
+                ? definition.volume().contentHash() : 0L;
         if (collider.mass() <= 0.0 || collider.isEmpty()) {
             throw new IllegalArgumentException("Structure volume contains no solid blocks with collision geometry");
         }
@@ -337,39 +341,51 @@ public final class PhysicsStructure implements AutoCloseable {
      * preserved even when the centre of mass shifts.
      */
     public void reindex(VoxelVolume newVolume) {
+        final boolean stateful = newVolume.contentHashIncludesVisualState();
+        final long newVolumeHash = stateful ? newVolume.contentHash() : 0L;
+        // A stateful volume reports visual blocks too, so an identical hash on
+        // the same object means no net add/remove/edit happened. This is the
+        // common no-op path after a mirrored auxiliary tick.
+        if (stateful && newVolume == this.volume && newVolumeHash == this.volumeContentHash) {
+            return;
+        }
         // Actors are tied to the old block set; do not invoke them again until
         // LevelPhysics refreshes the auxiliary level and rediscovers them.
         invalidateBlockEntityActors();
-        final Transform3d oldBodyPose = body.transform();
-        final Vector3d structurePosition = new Vector3d(oldBodyPose.position())
-                .sub(new Vector3d(centerOfMassOffset).rotate(oldBodyPose.rotation()));
-
         final StructureBlockStateSnapshot previousStates = this.blockStateSnapshot;
-        final VoxelColliderData newCollider = VoxelColliderBuilder.build(newVolume, colliderOptions,
-                StructureBlockHooks.colliderHooks(this, newVolume));
+        final VoxelColliderData newCollider = VoxelColliderBuilder.buildCached(
+                newVolume, colliderOptions, StructureBlockHooks.colliderHooks(this, newVolume));
         if (newCollider.mass() <= 0.0 || newCollider.isEmpty()) {
             throw new IllegalArgumentException("New volume contains no solid blocks with collision geometry");
         }
 
+        final boolean colliderChanged = newCollider != this.collider;
         this.collider = newCollider;
-        this.centerOfMassOffset = newCollider.centerOfMass().mul(blockScale);
         // Keep volume() in sync with the new grid. Snapshot producers and
         // auxiliary level refreshes read this field after reindexing.
         this.volume = newVolume;
-        final double newMass = newCollider.mass() * massScale;
-        body.setShape(newCollider.toCompoundShape(), body.type() == BodyType.DYNAMIC ? newMass : 0.0);
+        if (colliderChanged) {
+            final Transform3d oldBodyPose = body.transform();
+            final Vector3d structurePosition = new Vector3d(oldBodyPose.position())
+                    .sub(new Vector3d(centerOfMassOffset).rotate(oldBodyPose.rotation()));
+            this.centerOfMassOffset = newCollider.centerOfMass().mul(blockScale);
+            final double newMass = newCollider.mass() * massScale;
+            body.setShape(newCollider.toCompoundShape(),
+                    body.type() == BodyType.DYNAMIC ? newMass : 0.0);
 
-        final Vector3d newBodyPosition = new Vector3d(structurePosition)
-                .add(new Vector3d(centerOfMassOffset).rotate(oldBodyPose.rotation()));
-        body.setTransform(Transform3d.of(newBodyPosition, oldBodyPose.rotation()));
-        body.activate();
+            final Vector3d newBodyPosition = new Vector3d(structurePosition)
+                    .add(new Vector3d(centerOfMassOffset).rotate(oldBodyPose.rotation()));
+            body.setTransform(Transform3d.of(newBodyPosition, oldBodyPose.rotation()));
+            body.activate();
+            // Reindexing can move the origin when the centre of mass changes.
+            // The block world pose is preserved, but the structure pose itself
+            // may have shifted; do not interpolate across that re-anchor.
+            renderTimeline.reset(pose(), System.nanoTime());
+        }
         syncRenderPose();
-        // Reindexing can move the origin when the centre of mass changes. The
-        // block world pose is preserved, but the structure pose itself may have
-        // shifted; do not interpolate across that re-anchor.
-        renderTimeline.reset(pose(), System.nanoTime());
         StructureBlockHooks.fireBlockChanges(this, previousStates, newVolume);
         this.blockStateSnapshot = StructureBlockHooks.captureBlockStates(newVolume);
+        this.volumeContentHash = newVolumeHash;
         this.contentRevision++;
     }
 

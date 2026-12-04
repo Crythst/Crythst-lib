@@ -61,4 +61,17 @@ public interface VoxelColliderHooks {
     default PhysicsMaterial material(int x, int y, int z, VoxelVolume volume) {
         return null;
     }
+
+    /**
+     * Optional content fingerprint for the collider cache.
+     *
+     * <p>Returning {@code 0} means "not cacheable": the builder then performs a
+     * normal build. Implementations should include every piece of state that can
+     * change {@link #collisionParts}, {@link #centerOfMass}, {@link #mass} or
+     * {@link #material}. Hooks that consult a live world should return {@code 0}
+     * unless that world's identity is part of the hash.</p>
+     */
+    default long contentHash(VoxelVolume volume) {
+        return 0L;
+    }
 }

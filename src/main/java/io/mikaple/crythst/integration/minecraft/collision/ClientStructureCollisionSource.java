@@ -175,7 +175,7 @@ public final class ClientStructureCollisionSource implements StructureCollisionS
         // The snapshot carries block states, so the same automatic vanilla
         // shape path as the server applies to slabs, stairs, fences, ...
         final SnapshotVolume volume = new SnapshotVolume(structure);
-        final VoxelColliderData data = VoxelColliderBuilder.build(
+        final VoxelColliderData data = VoxelColliderBuilder.buildCached(
                 volume,
                 VoxelColliderOptions.DEFAULT.withBlockScale(structure.blockScale()),
                 StructureBlockHooks.colliderHooks(volume));

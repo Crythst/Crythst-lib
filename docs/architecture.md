@@ -339,6 +339,8 @@ builder.mass(collider.mass() * massScale);
 
 `VoxelColliderBuilder#build(VoxelVolume, VoxelColliderOptions)` 的目标是：**用尽量少的长方体覆盖所有实心体素，同时保持轴对齐碰撞表面不变**。
 
+结构生命周期应优先使用 `buildCached(VoxelVolume, VoxelColliderOptions, VoxelColliderHooks)`：它把 `(bounds, options, 体积内容哈希, hooks 内容哈希)` 映射到不可变 `VoxelColliderData`。缓存上限 128 项/单结构 32768 格；hooks 不提供 `contentHash`（或返回 0）时自动回退到普通构建。`VoxelColliderData#toCompoundShape()` 也会缓存自己的 `CompoundShape`，因此复制 prefab 的多个物理体共享同一份形状描述。
+
 ### 6.1 扫描顺序
 
 外层循环：
@@ -772,6 +774,6 @@ vanilla Entity.move 执行最终移动、台阶、落地和碰撞标记
 - **休眠**：`allowSleep` / `BodyDef#allowSleep`；
 - **CCD**：`BodyDef#ccd` / `ccdRadius`，结构也可通过 `StructureDef#ccd` 开启；
 - **接触监听**：只有注册了 `ContactListener` 或启用 `setDebugContactCapture(true)` 时才会请求 Bullet 收集 manifold；
-- **结构重建**：`reindex` 是 O(体素总数) 的完整重建，不适合每 tick 调用；频繁小改动可以批量合并后再重建；
+- **结构重建**：`reindex` 仍是 O(体素总数) 的内容哈希/校验，但 `VoxelColliderBuilder.buildCached` 会按内容指纹复用不可变 `VoxelColliderData` 与 `CompoundShape`；无方块变化时 `PhysicsStructure` 不再重建 Bullet shape。相同 prefab 的多个物理体共享同一份碰撞盒、质量和形状数据。频繁小改动仍建议批量合并后再重建；
 - **查询**：OBB 查询是 O(n) 后过滤；大量查询时请自行维护空间索引；
 - **原生库**：所有平台原生库都打进 jar，首次加载会解压到临时目录；详见 [platforms.md](platforms.md)。

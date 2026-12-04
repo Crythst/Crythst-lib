@@ -93,6 +93,7 @@
 
 - [x] 包结构整理：服务端/领域 portal → `physics.portal`，payload → `physics.portal.network`；自动纹理 → `client.textures`；星空渲染 → `client.render.star`
 - [x] 服务端性能：无玩家维度跳过同步 diff、复用 tick 临时集合/映射；调试快照改为 F3 层按需发布；`config.debug` 默认关闭
+- [x] 碰撞复用：`VoxelColliderBuilder.buildCached` 按体积/hooks 内容哈希共享 `VoxelColliderData` 与 `CompoundShape`；无方块变化时 `reindex` 不再重建 Bullet shape；相同 prefab 的多个物理体共享碰撞/质量数据
 - [x] 渲染性能：静止相机/静止传送门复用上一次 destination 提取；结构渲染复用 box-id 集合与相机局部坐标 scratch
 - [x] 真实结构渲染（26.3 方块模型 + 分 section 批量缓存）
 - [x] 方块质量/摩擦/弹性数据包

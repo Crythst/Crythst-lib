@@ -6,7 +6,10 @@ import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Converts a solid voxel grid into merged boxes plus exact mass properties.
@@ -21,7 +24,69 @@ import java.util.List;
  * exact; all other cells keep the normal greedy merge.</p>
  */
 public final class VoxelColliderBuilder {
+    /** Small bounded cache so repeated prefabs share immutable collider data. */
+    private static final int CACHE_LIMIT = 128;
+    private static final long CACHE_MAX_CELLS = 32_768L;
+    private static final Map<ColliderKey, VoxelColliderData> CACHE =
+            Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<ColliderKey, VoxelColliderData> eldest) {
+                    return size() > CACHE_LIMIT;
+                }
+            });
+
+    private record ColliderKey(IntBounds3 bounds, VoxelColliderOptions options,
+                               long volumeHash, long hooksHash, Class<?> hooksType) {
+    }
+
     private VoxelColliderBuilder() {
+    }
+
+    /**
+     * Returns a shared collider when the volume content and hook output are
+     * identical to an earlier build.
+     *
+     * <p>This is the preferred entry point for structures: duplicating a prefab
+     * or re-indexing an unchanged structure then reuses the immutable box list,
+     * mass data and cached compound shape instead of rebuilding all three.</p>
+     *
+     * <p>Hooks that cannot describe their state through
+     * {@link VoxelColliderHooks#contentHash} fall back to a normal build.</p>
+     */
+    public static VoxelColliderData buildCached(VoxelVolume volume, VoxelColliderOptions options,
+                                                VoxelColliderHooks hooks) {
+        final VoxelColliderOptions actualOptions =
+                options == null ? VoxelColliderOptions.DEFAULT : options;
+        final VoxelColliderHooks actualHooks =
+                hooks == null ? VoxelColliderHooks.NONE : hooks;
+        final long cellCount = volume.bounds().volume();
+        if (cellCount > CACHE_MAX_CELLS) {
+            return build(volume, actualOptions, actualHooks);
+        }
+        final long hooksHash;
+        if (actualHooks == VoxelColliderHooks.NONE) {
+            hooksHash = 0L;
+        } else {
+            try {
+                hooksHash = actualHooks.contentHash(volume);
+            } catch (RuntimeException ignored) {
+                return build(volume, actualOptions, actualHooks);
+            }
+            if (hooksHash == 0L) {
+                return build(volume, actualOptions, actualHooks);
+            }
+        }
+        final ColliderKey key = new ColliderKey(volume.bounds(), actualOptions,
+                volume.contentHash(), hooksHash, actualHooks.getClass());
+        synchronized (CACHE) {
+            final VoxelColliderData cached = CACHE.get(key);
+            if (cached != null) {
+                return cached;
+            }
+            final VoxelColliderData built = build(volume, actualOptions, actualHooks);
+            CACHE.put(key, built);
+            return built;
+        }
     }
 
     public static VoxelColliderData build(VoxelVolume volume) {

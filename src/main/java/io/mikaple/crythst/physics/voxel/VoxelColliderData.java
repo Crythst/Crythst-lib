@@ -26,6 +26,8 @@ public final class VoxelColliderData {
     private final Vector3d centerOfMass;
     private final Matrix3d inertia;
     private final Vector3d size;
+    /** Immutable backend shape, built once and shared by duplicate bodies. */
+    private volatile CompoundShape compoundShape;
 
     public VoxelColliderData(List<VoxelBox> boxes, double blockScale,
                              double mass, Vector3d centerOfMass,
@@ -115,6 +117,10 @@ public final class VoxelColliderData {
      * Builds a compound shape whose origin coincides with the centre of mass.
      */
     public CompoundShape toCompoundShape() {
+        final CompoundShape existing = compoundShape;
+        if (existing != null) {
+            return existing;
+        }
         if (isEmpty()) {
             throw new IllegalStateException("Cannot build a shape from an empty voxel collider");
         }
@@ -130,7 +136,9 @@ public final class VoxelColliderData {
                     .mul(blockScale * 0.5);
             builder.add(new BoxShape(halfExtents), Transform3d.of(offset));
         }
-        return builder.build();
+        final CompoundShape built = builder.build();
+        compoundShape = built;
+        return built;
     }
 
     /**
