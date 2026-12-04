@@ -3,6 +3,7 @@ package io.mikaple.crythst.integration.minecraft.player;
 import io.mikaple.crythst.Crythst;
 import io.mikaple.crythst.config.CrythstConfig;
 import io.mikaple.crythst.integration.minecraft.MinecraftPhysics;
+import io.mikaple.crythst.integration.minecraft.debug.PlayerUpwardDebug;
 import io.mikaple.crythst.math.Aabb;
 import io.mikaple.crythst.math.OrientedBox;
 import net.minecraft.world.entity.player.Player;
@@ -161,6 +162,13 @@ public final class PlayerObbCollision {
             return;
         }
 
+        // Both the position correction and the velocity projection can move a
+        // player upward. Log them separately so a rotated-gravity support push
+        // is distinguishable from a structure impulse.
+        if (total.y > 1.0e-9) {
+            PlayerUpwardDebug.log("player-obb-push", player, 0.0, total.y, "-");
+        }
+
         // Remove only the components that point into the surfaces. Projecting
         // against every contact keeps tangential walking/sneaking velocity.
         final Vec3 motion = player.getDeltaMovement();
@@ -172,6 +180,9 @@ public final class PlayerObbCollision {
             }
         }
         if (filtered.x != motion.x || filtered.y != motion.y || filtered.z != motion.z) {
+            if (filtered.y > motion.y + 1.0e-9) {
+                PlayerUpwardDebug.log("player-obb-filter", player, motion.y, filtered.y, "-");
+            }
             player.setDeltaMovement(filtered.x, filtered.y, filtered.z);
         }
 

@@ -2,6 +2,7 @@ package io.mikaple.crythst.integration.minecraft.entity.riding;
 
 import io.mikaple.crythst.integration.minecraft.LevelPhysics;
 import io.mikaple.crythst.integration.minecraft.MinecraftPhysics;
+import io.mikaple.crythst.integration.minecraft.debug.PlayerUpwardDebug;
 import io.mikaple.crythst.math.Aabb;
 import io.mikaple.crythst.math.OrientedBox;
 import io.mikaple.crythst.math.Transform3d;
@@ -695,6 +696,13 @@ public final class EntityStructureRidingManager {
                         motion.x + anchorDelta.x,
                         motion.y + anchorDelta.y,
                         motion.z + anchorDelta.z);
+                // A rising platform is expected to add upward velocity; log it
+                // only so a report can distinguish that from an accidental pop.
+                if (anchorDelta.y > 1.0e-9) {
+                    PlayerUpwardDebug.log("riding-carry", player,
+                            motion.y, motion.y + anchorDelta.y,
+                            Long.toString(attachment.structureBodyId));
+                }
             } else {
                 setPosition(entity, targetPosition, targetYaw);
             }

@@ -2,6 +2,7 @@ package io.mikaple.crythst.integration.minecraft.collision;
 
 import io.mikaple.crythst.config.CrythstConfig;
 import io.mikaple.crythst.integration.minecraft.MinecraftPhysics;
+import io.mikaple.crythst.integration.minecraft.debug.PlayerUpwardDebug;
 import io.mikaple.crythst.math.Aabb;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.decoration.HangingEntity;
@@ -91,6 +92,15 @@ public final class EntityStructureCollision {
             return vanilla.collide(toVec(wanted));
         }
 
+        if (entity instanceof Player && structures.motion().y > wanted.y + 1.0e-9) {
+            final String ids = structures.stepped() && PlayerUpwardDebug.enabled()
+                    ? involvedStructureIds(source, box, wanted)
+                    : structures.bodyIds();
+            PlayerUpwardDebug.log(
+                    structures.stepped() ? "structure-step" : "structure-depenetration",
+                    entity, wanted.y, structures.motion().y, ids);
+        }
+
         final Vec3 structureMotion = toVec(structures.motion());
         Vec3 allowed = vanilla.collide(structureMotion);
         final List<StructureMotionSolver.Contact> contacts =
@@ -106,6 +116,10 @@ public final class EntityStructureCollision {
                     moved, entity.onGround(), entity.getDeltaMovement().y, source);
             final Vector3d correction = residual.motion();
             if (residual.touched() && correction.length() <= MAX_RESIDUAL_CORRECTION) {
+                if (entity instanceof Player && correction.y > 1.0e-9) {
+                    PlayerUpwardDebug.log("structure-residual", entity,
+                            allowed.y, allowed.y + correction.y, residual.bodyIds());
+                }
                 allowed = allowed.add(correction.x, correction.y, correction.z);
                 contacts.addAll(residual.contacts());
                 appliedResidual = true;
@@ -113,6 +127,7 @@ public final class EntityStructureCollision {
         }
 
         if (!contacts.isEmpty()) {
+            final double velocityBeforeY = entity.getDeltaMovement().y;
             final Vector3d filtered = StructureMotionSolver.filterVelocity(
                     new Vector3d(entity.getDeltaMovement().x,
                             entity.getDeltaMovement().y,
@@ -120,6 +135,10 @@ public final class EntityStructureCollision {
                     contacts
             );
             entity.setDeltaMovement(toVec(filtered));
+            if (entity instanceof Player && filtered.y > velocityBeforeY + 1.0e-9) {
+                PlayerUpwardDebug.log("structure-filter", entity,
+                        velocityBeforeY, filtered.y, structures.bodyIds());
+            }
         }
 
         StructureCollisionTrace.record(source.side(), entity.getType().toString(),
@@ -144,6 +163,27 @@ public final class EntityStructureCollision {
         final CrythstConfig config = MinecraftPhysics.config();
         return config != null && config.enabled && config.entityPhysicsCollisionEnabled
                 && MinecraftPhysics.available();
+    }
+
+    /** Structure body ids near a step-up, used only by the debug log. */
+    private static String involvedStructureIds(StructureCollisionSource source,
+                                               Aabb box, Vector3d motion) {
+        final Aabb query = box.union(box.offset(motion)).expand(1.0);
+        final java.util.LinkedHashSet<Long> ids = new java.util.LinkedHashSet<>();
+        for (StructureCollisionBox structure : source.candidates(query)) {
+            ids.add(structure.bodyId());
+        }
+        if (ids.isEmpty()) {
+            return "-";
+        }
+        final StringBuilder text = new StringBuilder();
+        for (long id : ids) {
+            if (text.length() > 0) {
+                text.append(',');
+            }
+            text.append(id);
+        }
+        return text.toString();
     }
 
     private static Vec3 toVec(Vector3d value) {

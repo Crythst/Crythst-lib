@@ -2,6 +2,7 @@ package io.mikaple.crythst.integration.minecraft;
 
 import io.mikaple.crythst.Crythst;
 import io.mikaple.crythst.config.CrythstConfig;
+import io.mikaple.crythst.integration.minecraft.debug.PlayerUpwardDebug;
 import io.mikaple.crythst.physics.body.BodyHandle;
 import io.mikaple.crythst.physics.body.BodyType;
 import io.mikaple.crythst.physics.world.PhysicsWorld;
@@ -9,7 +10,9 @@ import io.mikaple.crythst.physics.world.TerrainBody;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 /**
  * Last-resort de-penetration for dynamic bodies whose centre ends up inside a
@@ -63,7 +66,7 @@ public final class UnstuckResolver {
             if (!isSolid(center)) {
                 continue;
             }
-            final Vector3d escape = findEscape(center);
+            final Vector3d escape = findEscape(center, true);
             if (escape == null) {
                 continue;
             }
@@ -110,21 +113,43 @@ public final class UnstuckResolver {
             if (!isSolid(center)) {
                 continue;
             }
-            final Vector3d escape = findEscape(center);
+            // Unlike a body, a player is not pushed up blindly when the search
+            // cannot find a free cell. The old fallback teleported the player
+            // 0.35 m upward through a fully enclosed shape every interval,
+            // which looked exactly like an unexplained upward impulse.
+            final Vector3d escape = findEscape(center, false);
             if (escape == null) {
                 continue;
             }
+            final Vector3d velocity = velocityForEscape(escape);
+            final Vec3 motionBefore = player.getDeltaMovement();
             player.setPos(
                     player.getX() + escape.x * 0.35,
                     player.getY() + escape.y * 0.35,
                     player.getZ() + escape.z * 0.35
             );
-            player.setDeltaMovement(escape.x * 0.15, Math.max(0.15, escape.y * 0.15), escape.z * 0.15);
+            // Follow the actual escape direction. Forcing a minimum positive
+            // Y here gave a sideways de-penetration an unexplained upward pop.
+            player.setDeltaMovement(velocity.x, velocity.y, velocity.z);
             player.connection.teleport(player.getX(), player.getY(), player.getZ(),
                     player.getYRot(), player.getXRot());
+            PlayerUpwardDebug.log("unstuck", player, motionBefore.y, velocity.y, "-");
+            Crythst.LOGGER.debug("Pushed player {} out of a solid block along {}",
+                    player.getGameProfile().name(), escape);
             moved++;
         }
         return moved;
+    }
+
+    /**
+     * Velocity applied by a player de-penetration. It follows the escape
+     * direction exactly: a horizontal escape must not acquire a positive Y
+     * component, otherwise the correction reads as an upward bounce.
+     *
+     * <p>Package-visible for the pure regression test.</p>
+     */
+    static Vector3d velocityForEscape(Vector3dc escape) {
+        return new Vector3d(escape).mul(0.15);
     }
 
     /** Forces a pass regardless of the interval; used by the debug command. */
@@ -139,7 +164,7 @@ public final class UnstuckResolver {
         return !state.isAir() && !state.getCollisionShape(level, pos).isEmpty();
     }
 
-    private Vector3d findEscape(Vector3d center) {
+    private Vector3d findEscape(Vector3d center, boolean fallbackUp) {
         final double[] distances = {1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0};
         for (double distance : distances) {
             if (distance > config.unstuckMaxDistance) {
@@ -153,7 +178,10 @@ public final class UnstuckResolver {
                 }
             }
         }
-        // Fully enclosed or outside the search range: push up as a last resort.
-        return new Vector3d(0, 1, 0);
+        // Fully enclosed or outside the search range: physics bodies fall back
+        // to an upward impulse. Players deliberately do not: there is no
+        // evidence an upward move frees them, and repeating it every interval
+        // can push them through a ceiling.
+        return fallbackUp ? new Vector3d(0, 1, 0) : null;
     }
 }
