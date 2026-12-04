@@ -1,0 +1,98 @@
+package io.mikaple.crythst.client.render.portal;
+
+import io.mikaple.crythst.physics.portal.PortalTransform;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+
+/**
+ * Client-side smoothing for the rendered camera orientation after a portal
+ * traversal.
+ *
+ * <p>Portal teleports can change both the player's yaw/pitch and the gravity
+ * frame (for example when entering a dimension with a different gravity or a
+ * portal plane whose local up differs from world up). The server remains
+ * authoritative, but the camera should not snap between those two valid
+ * orientations. This class keeps the orientation that was actually rendered on
+ * the previous frame, then slerps toward the post-teleport target over a short
+ * interval.</p>
+ *
+ * <p>Only the orientation is blended. Position is already continuous when the
+ * eye crosses the plane; the portal pass and collision prediction keep that
+ * path smooth.</p>
+ */
+public final class PortalViewTransition {
+    /** Long enough to read as a transition, short enough not to fight input. */
+    private static final long DURATION_NANOS = 220_000_000L;
+
+    private static final Quaternionf lastRendered = new Quaternionf();
+    private static final Quaternionf start = new Quaternionf();
+    private static boolean hasLast;
+    private static boolean active;
+    private static long startNanos;
+
+    private PortalViewTransition() {
+    }
+
+    /** Starts a transition from the orientation rendered on the previous frame. */
+    public static void begin() {
+        if (!hasLast) {
+            return;
+        }
+        start.set(lastRendered);
+        startNanos = System.nanoTime();
+        active = true;
+    }
+
+    /**
+     * Applies the transition to the main camera state. Call after the gravity
+     * frame has been composed so the target includes the new up direction.
+     */
+    public static void apply(CameraRenderState state) {
+        if (state == null || state.orientation == null) {
+            return;
+        }
+        if (!active) {
+            lastRendered.set(state.orientation);
+            hasLast = true;
+            return;
+        }
+        final long now = System.nanoTime();
+        final float linear = Math.min(1.0f,
+                Math.max(0.0f, (now - startNanos) / (float) DURATION_NANOS));
+        final float alpha = linear * linear * (3.0f - 2.0f * linear);
+        final Quaternionf target = new Quaternionf(state.orientation);
+        final Quaternionf blended = new Quaternionf(start).slerp(target, alpha);
+        state.orientation.set(blended);
+        updateDerivedState(state);
+        lastRendered.set(blended);
+        if (linear >= 1.0f) {
+            active = false;
+        }
+    }
+
+    /** Drops all state, for example on disconnect/world change. */
+    public static void reset() {
+        active = false;
+        hasLast = false;
+    }
+
+    private static void updateDerivedState(CameraRenderState state) {
+        final Vector3f forward = state.orientation.transform(new Vector3f(0.0f, 0.0f, -1.0f));
+        final float[] yawPitch = PortalTransform.yawPitch(
+                new Vector3d(forward.x, forward.y, forward.z));
+        state.yRot = yawPitch[0];
+        state.xRot = yawPitch[1];
+
+        final Quaternionf conjugate = state.orientation.conjugate(new Quaternionf());
+        state.viewRotationMatrix.rotation(conjugate);
+
+        if (state.cullFrustum != null) {
+            final Frustum frustum = new Frustum(state.viewRotationMatrix, state.projectionMatrix);
+            frustum.prepare(state.pos.x, state.pos.y, state.pos.z);
+            state.cullFrustum.set(frustum);
+        }
+    }
+}

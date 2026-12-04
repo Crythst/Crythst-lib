@@ -1,6 +1,7 @@
 package io.mikaple.crythst.mixin.client;
 
 import io.mikaple.crythst.Crythst;
+import io.mikaple.crythst.client.render.portal.PortalViewTransition;
 import io.mikaple.crythst.integration.fabric.CrythstFabric;
 import io.mikaple.crythst.integration.minecraft.PlayerGravity;
 import io.mikaple.crythst.integration.minecraft.player.PlayerRenderFrame;
@@ -74,8 +75,13 @@ public abstract class CameraGravityMixin {
                 .isDestinationExtracting()) {
             return;
         }
+        final Camera camera = (Camera) (Object) this;
+        final boolean mainCamera = camera == Minecraft.getInstance().gameRenderer.mainCamera();
         final Quaternionf gravity = crythst$gravityRotation();
         if (gravity == null) {
+            if (mainCamera) {
+                PortalViewTransition.apply(state);
+            }
             return;
         }
         final Player player = Minecraft.getInstance().player;
@@ -89,6 +95,10 @@ public abstract class CameraGravityMixin {
         final Quaternionf vanillaOrientation = new Quaternionf(
                 ((Camera) (Object) this).rotation());
         state.orientation.set(new Quaternionf(gravity).mul(vanillaOrientation));
+        // Blend with the orientation that was actually on screen last frame.
+        // This also covers gravity-frame changes (different up vectors) that
+        // vanilla yaw/pitch interpolation cannot express.
+        PortalViewTransition.apply(state);
 
         // Rebuild the camera position in the same feet frame as the avatar and
         // the collision OBB. Vanilla's camera position is

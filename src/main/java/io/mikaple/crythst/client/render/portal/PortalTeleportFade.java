@@ -83,6 +83,7 @@ public final class PortalTeleportFade {
 
         if (!player.isPassenger() && cooldownTicks == 0) {
             if (crossedPortalPlane(player, minecraft)) {
+                PortalViewTransition.begin();
                 trigger();
             } else {
                 final double dx = player.getX() - lastX;
@@ -109,7 +110,8 @@ public final class PortalTeleportFade {
         final Vector3d previous = new Vector3d(
                 player.xo, player.yo + player.getEyeHeight(), player.zo);
         for (PortalSnapshot snapshot : PortalClientCache.effective(System.nanoTime())) {
-            if (!snapshot.dimension().equals(minecraft.level.dimension())) {
+            if (!snapshot.linked()
+                    || !snapshot.dimension().equals(minecraft.level.dimension())) {
                 continue;
             }
             if (PortalCrossing.crosses(snapshot.plane(), previous, current)) {
@@ -142,5 +144,6 @@ public final class PortalTeleportFade {
         fadeTicks = 0;
         cooldownTicks = 0;
         hasLastPosition = false;
+        PortalViewTransition.reset();
     }
 }

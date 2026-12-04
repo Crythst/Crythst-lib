@@ -63,6 +63,7 @@ public final class PortalCrossingController {
             if (player == null) {
                 READY_TICK.clear();
                 prediction = null;
+                PortalViewTransition.reset();
             }
             return;
         }
@@ -127,6 +128,8 @@ public final class PortalCrossingController {
 
         final double fallDistance = player.fallDistance;
         final boolean onGround = player.onGround();
+        // Keep the pre-crossing camera orientation as the start of the blend.
+        PortalViewTransition.begin();
         player.setPos(feet.x, feet.y, feet.z);
         player.setYRot(rotation[0]);
         player.setXRot(rotation[1]);
