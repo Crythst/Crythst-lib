@@ -16,7 +16,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerAbilitiesMixin {
-    @Inject(method = "handlePlayerAbilities", at = @At("HEAD"), cancellable = true)
+    @Inject(
+            method = "handlePlayerAbilities",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/network/protocol/PacketUtils;"
+                            + "ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;"
+                            + "Lnet/minecraft/network/PacketListener;"
+                            + "Lnet/minecraft/server/level/ServerLevel;)V",
+                    shift = At.Shift.AFTER),
+            cancellable = true)
     private void crythst$flyToggle(ServerboundPlayerAbilitiesPacket packet, CallbackInfo callback) {
         final ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
         if (player == null || packet.isFlying() == player.getAbilities().flying) {

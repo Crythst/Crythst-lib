@@ -23,7 +23,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerMoveMixin {
-    @Inject(method = "handleMovePlayer", at = @At("HEAD"), cancellable = true)
+    @Inject(
+            method = "handleMovePlayer",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/network/protocol/PacketUtils;"
+                            + "ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;"
+                            + "Lnet/minecraft/network/PacketListener;"
+                            + "Lnet/minecraft/server/level/ServerLevel;)V",
+                    shift = At.Shift.AFTER),
+            cancellable = true)
     private void crythst$preMove(ServerboundMovePlayerPacket packet, CallbackInfo callback) {
         final ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
         if (player == null) {

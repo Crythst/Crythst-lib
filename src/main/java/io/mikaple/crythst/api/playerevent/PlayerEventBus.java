@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -22,15 +23,17 @@ import java.util.function.Consumer;
  * visited first, followed by its supertypes and interfaces. If a listener is
  * registered for several matching types it runs once per matching registration.</p>
  *
- * <p>Registration and removal are safe from any thread. Dispatch itself is a
- * server-thread operation; when the player's server is available this is
- * checked and a violation throws {@link IllegalStateException} before any
- * listener runs. Listener failures are logged and isolated: they never stop
- * later listeners and never propagate into vanilla code.</p>
+ * <p>Registration and removal are safe from any thread. Dispatch itself must
+ * run on the server thread. If a hook is accidentally called from a network
+ * thread, the bus logs the offending event once and drops that dispatch instead
+ * of disconnecting the player or running unsafe listeners. Listener failures
+ * are logged and isolated: they never stop later listeners and never propagate
+ * into vanilla code.</p>
  */
 public final class PlayerEventBus {
     private final ConcurrentMap<Class<?>, CopyOnWriteArrayList<Consumer<?>>> listeners =
             new ConcurrentHashMap<>();
+    private final Set<Class<?>> threadWarnings = ConcurrentHashMap.newKeySet();
 
     /**
      * Registers a listener for one event type or any supertype.
@@ -62,8 +65,29 @@ public final class PlayerEventBus {
      */
     public <E extends PlayerBehaviorEvent> E dispatch(E event) {
         Objects.requireNonNull(event, "event");
-        requireServerThread(event);
+        if (!requireServerThread(event)) {
+            return event;
+        }
 
+        dispatchOnServerThread(event);
+        return event;
+    }
+
+    /**
+     * Dispatches an event and reports whether the action may proceed.
+     *
+     * @return {@code true} when the event was not cancelled
+     */
+    public <E extends PlayerBehaviorEvent> boolean fire(E event) {
+        Objects.requireNonNull(event, "event");
+        if (!requireServerThread(event)) {
+            return true;
+        }
+        dispatchOnServerThread(event);
+        return !event.cancelled();
+    }
+
+    private <E extends PlayerBehaviorEvent> void dispatchOnServerThread(E event) {
         for (Class<?> type : eventTypes(event)) {
             final CopyOnWriteArrayList<Consumer<?>> bucket = listeners.get(type);
             if (bucket == null) {
@@ -82,17 +106,6 @@ public final class PlayerEventBus {
                 }
             }
         }
-        return event;
-    }
-
-    /**
-     * Dispatches an event and reports whether the action may proceed.
-     *
-     * @return {@code true} when the event was not cancelled
-     */
-    public <E extends PlayerBehaviorEvent> boolean fire(E event) {
-        dispatch(event);
-        return !event.cancelled();
     }
 
     /** Number of registered listeners for a type. Primarily diagnostic. */
@@ -117,13 +130,17 @@ public final class PlayerEventBus {
         listeners.clear();
     }
 
-    private static void requireServerThread(PlayerBehaviorEvent event) {
+    private boolean requireServerThread(PlayerBehaviorEvent event) {
         final var server = event.player() == null ? null : event.player().level().getServer();
-        if (server != null && !server.isSameThread()) {
-            throw new IllegalStateException(
-                    "Player events must be dispatched on the server thread: "
-                            + event.getClass().getSimpleName());
+        if (server == null || server.isSameThread()) {
+            return true;
         }
+        if (threadWarnings.add(event.getClass())) {
+            Crythst.LOGGER.warn(
+                    "Dropping player event {} dispatched from a non-server thread ({})",
+                    event.getClass().getSimpleName(), Thread.currentThread().getName());
+        }
+        return false;
     }
 
     private static List<Class<?>> eventTypes(PlayerBehaviorEvent event) {
