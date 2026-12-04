@@ -23,9 +23,11 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.blocks.BlockStateArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.commands.arguments.coordinates.ColumnPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ColumnPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -78,6 +80,11 @@ public final class WorldCommand {
     private static LiteralArgumentBuilder<CommandSourceStack> regionNode() {
         return Commands.literal("region")
                 .then(Commands.literal("create")
+                        .then(regionName("name")
+                                .then(Commands.argument("from", ColumnPosArgument.columnPos())
+                                        .then(Commands.argument("to", ColumnPosArgument.columnPos())
+                                                .executes(WorldCommand::createRegionFromColumns)))))
+                .then(Commands.literal("create-exact")
                         .then(regionName("name")
                                 .then(Commands.argument("west", IntegerArgumentType.integer())
                                         .then(Commands.argument("north", IntegerArgumentType.integer())
@@ -196,6 +203,29 @@ public final class WorldCommand {
             return FillMode.valueOf(token.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException error) {
             throw ERROR_MODE.create();
+        }
+    }
+
+    private static int createRegionFromColumns(CommandContext<CommandSourceStack> context) {
+        final CommandSourceStack source = context.getSource();
+        final ServerLevel level = source.getLevel();
+        try {
+            final ColumnPos from = ColumnPosArgument.getColumnPos(context, "from");
+            final ColumnPos to = ColumnPosArgument.getColumnPos(context, "to");
+            final RegionBounds bounds = RegionBounds.fromCorners(
+                    from.x(), from.z(), to.x(), to.z(),
+                    level.getMinY(), level.getMaxY());
+            final WorldRegion region = WorldRuntime.get(level).create(
+                    new WorldRegion(name(context, "name"), level.dimension(), bounds,
+                            true, RegionAttributes.EMPTY, RegionTickSettings.DEFAULT));
+            source.sendSuccess(() -> Component.literal(
+                    "Created region " + region.describe()
+                            + " (XZ columns, full world height "
+                            + level.getMinY() + ".." + level.getMaxY() + ")"), true);
+            return 1;
+        } catch (IllegalArgumentException | IllegalStateException error) {
+            source.sendFailure(Component.literal("Could not create region: " + error.getMessage()));
+            return 0;
         }
     }
 
