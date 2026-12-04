@@ -83,7 +83,6 @@ public final class PortalTeleportFade {
 
         if (!player.isPassenger() && cooldownTicks == 0) {
             if (crossedPortalPlane(player, minecraft)) {
-                PortalViewTransition.begin();
                 trigger();
             } else {
                 final double dx = player.getX() - lastX;

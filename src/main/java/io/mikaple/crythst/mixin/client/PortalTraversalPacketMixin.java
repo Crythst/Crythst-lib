@@ -3,7 +3,6 @@ package io.mikaple.crythst.mixin.client;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.mikaple.crythst.client.render.portal.PortalCrossingController;
-import io.mikaple.crythst.client.render.portal.PortalViewTransition;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
@@ -26,7 +25,6 @@ public abstract class PortalTraversalPacketMixin {
                 || !PortalCrossingController.acknowledge(player, target)) {
             return original.call(target, relatives, entity, interpolate);
         }
-        PortalViewTransition.begin();
         final Vec3 oldPosition = player.oldPosition();
         final float oldYaw = player.yRotO;
         final float oldPitch = player.xRotO;

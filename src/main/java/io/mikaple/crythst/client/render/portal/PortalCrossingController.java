@@ -85,10 +85,7 @@ public final class PortalCrossingController {
         for (PortalSnapshot portal : snapshots) {
             if (!portal.dimension().equals(minecraft.level.dimension())
                     || !portal.linked()
-                    || !portal.dimension().equals(portal.destinationDimension())) {
-                continue;
-            }
-            if (portal.destinationPlane() == null) {
+                    || portal.destinationPlane() == null) {
                 continue;
             }
             final Integer ready = READY_TICK.get(portal.id());
@@ -100,7 +97,19 @@ public final class PortalCrossingController {
             if (crossing == null || !crossing.inside()) {
                 continue;
             }
-            apply(player, portal, previous, current, crossing, tick);
+            if (portal.dimension().equals(portal.destinationDimension())) {
+                apply(player, portal, previous, current, crossing, tick);
+            } else {
+                // A client cannot switch dimensions itself, but the view still
+                // needs the entry orientation mapped through the portal before
+                // the server-side dimension change arrives.
+                PortalViewTransition.begin(
+                        PortalTransform.between(portal.plane(), portal.destinationPlane()));
+                READY_TICK.put(portal.id(), tick + COOLDOWN_TICKS);
+                if (portal.linkedPortalId() != null) {
+                    READY_TICK.put(portal.linkedPortalId(), tick + COOLDOWN_TICKS);
+                }
+            }
             break;
         }
     }
@@ -128,8 +137,9 @@ public final class PortalCrossingController {
 
         final double fallDistance = player.fallDistance;
         final boolean onGround = player.onGround();
-        // Keep the pre-crossing camera orientation as the start of the blend.
-        PortalViewTransition.begin();
+        // Keep the pre-crossing camera orientation, mapped through the portal,
+        // as the start of the blend.
+        PortalViewTransition.begin(transform);
         player.setPos(feet.x, feet.y, feet.z);
         player.setYRot(rotation[0]);
         player.setXRot(rotation[1]);

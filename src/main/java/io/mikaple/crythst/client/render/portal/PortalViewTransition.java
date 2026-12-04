@@ -3,6 +3,7 @@ package io.mikaple.crythst.client.render.portal;
 import io.mikaple.crythst.physics.portal.PortalTransform;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -36,12 +37,20 @@ public final class PortalViewTransition {
     private PortalViewTransition() {
     }
 
-    /** Starts a transition from the orientation rendered on the previous frame. */
-    public static void begin() {
-        if (!hasLast) {
+    /**
+     * Starts a transition from the previous rendered orientation, first mapped
+     * through the portal into the destination frame.
+     *
+     * <p>Lerping directly from the entry-world orientation to the exit-world
+     * orientation makes the camera rotate across the world instead of across
+     * the portal. The entry view must be transformed by the same rigid rotation
+     * as the player before the two orientations are compared.</p>
+     */
+    public static void begin(PortalTransform transform) {
+        if (active || !hasLast || transform == null) {
             return;
         }
-        start.set(lastRendered);
+        start.set(mapThroughPortal(transform, lastRendered));
         startNanos = System.nanoTime();
         active = true;
     }
@@ -89,6 +98,15 @@ public final class PortalViewTransition {
             target.set(-target.x, -target.y, -target.z, -target.w);
         }
         return new Quaternionf(from).slerp(target, alpha);
+    }
+
+    /** Maps a world-space camera orientation through the portal rotation. */
+    static Quaternionf mapThroughPortal(PortalTransform transform, Quaternionf orientation) {
+        final Quaterniond rotation = transform.rotation();
+        return new Quaternionf((float) rotation.x, (float) rotation.y,
+                (float) rotation.z, (float) rotation.w)
+                .mul(orientation)
+                .normalize();
     }
 
     /** Drops all state, for example on disconnect/world change. */
