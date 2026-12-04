@@ -30,7 +30,9 @@ import org.joml.Vector3d;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -57,13 +59,31 @@ public final class PortalRenderManager {
     private final PortalRenderPass pass = new PortalRenderPass();
     /** Lazily created on the render thread; dedicated per-frame section storage. */
     private PortalChunkSections chunkSections;
+    /**
+     * Last destination extraction that was ready, per portal.
+     *
+     * <p>A portal whose destination sections have not finished compiling used
+     * to be dropped for that frame, which showed the entry world through the
+     * opening for a frame and read as the image blinking on and off. Reusing the
+     * last ready extraction keeps the destination image on screen while the
+     * section meshes catch up.</p>
+     */
+    private final Map<UUID, CachedDestination> lastReady = new HashMap<>();
 
     private volatile boolean registered;
     private volatile boolean destinationExtracting;
     private volatile List<PortalRenderData> layers = List.of();
     private volatile int lastSectionCount;
     private volatile int lastVisiblePortals;
+    private volatile int lastMaxLayer;
+    private volatile double lastExtractMillis;
+    private volatile double lastPassMillis;
     private long lastExtractStartNanos;
+    private static volatile PortalRenderStats stats = PortalRenderStats.EMPTY;
+
+    /** A destination extraction held over from an earlier frame. */
+    private record CachedDestination(PortalVisibility.Result result, long nanos) {
+    }
 
     private PortalRenderManager() {
     }
@@ -74,6 +94,14 @@ public final class PortalRenderManager {
 
     public static boolean isDestinationExtracting() {
         return INSTANCE.destinationExtracting;
+    }
+
+    /**
+     * Statistics for the most recent frame, for the {@code crythst:portal_stats}
+     * F3 entry. Never allocates unless the caller reads it.
+     */
+    public static PortalRenderStats stats() {
+        return stats;
     }
 
     /** Legacy name used by older portal hooks. */
@@ -110,6 +138,7 @@ public final class PortalRenderManager {
             // portal definition take down the main frame; drop the whole cache
             // so addFramePass cannot consume a half-built previous frame.
             INSTANCE.layers = List.of();
+            INSTANCE.publishExtract(0, 0, 0);
             PortalRenderDiagnostics.failure(
                     "Crythst portal extraction failed; skipping frame", error);
         }
@@ -131,7 +160,11 @@ public final class PortalRenderManager {
         if (data.isEmpty()) {
             return main;
         }
-        return INSTANCE.pass.addPass(frame, main, data);
+        final long passStart = System.nanoTime();
+        final ResourceHandle<RenderTarget> result = INSTANCE.pass.addPass(frame, main, data);
+        INSTANCE.lastPassMillis = (System.nanoTime() - passStart) / 1.0e6;
+        stats = stats.withPassMillis(INSTANCE.lastPassMillis, System.nanoTime());
+        return result;
     }
 
     private void registerInternal() {
@@ -156,20 +189,23 @@ public final class PortalRenderManager {
                 || mainState == null || mainState.cameraRenderState == null
                 || mainState.cameraRenderState.pos == null) {
             layers = List.of();
+            publishExtract(0, 0, 0);
             return;
         }
         final CameraRenderState mainCamera = mainState.cameraRenderState;
-        final List<PortalSnapshot> snapshots = PortalClientCache.get();
+        final List<PortalSnapshot> snapshots = PortalClientCache.effective(lastExtractStartNanos);
         if (snapshots.isEmpty()) {
             layers = List.of();
             lastVisiblePortals = 0;
             lastSectionCount = 0;
+            publishExtract(0, 0, 0);
             return;
         }
 
         final RenderTarget mainTarget = gameRenderer.mainRenderTarget();
         if (mainTarget == null || mainTarget.width <= 0 || mainTarget.height <= 0) {
             layers = List.of();
+            publishExtract(0, 0, 0);
             return;
         }
         final int width = mainTarget.width;
@@ -219,9 +255,16 @@ public final class PortalRenderManager {
             final PortalViewCamera view = cameraResult.camera();
             final PortalVisibility.Result extractedState = visibility.extract(
                     minecraft, camera, deltaTracker, partialTick, levelRenderer, view, level);
-            if (!extractedState.ready()) {
-                PortalRenderDiagnostics.skipped(portal, extractedState.failureReason());
-                continue;
+            final PortalVisibility.Result destination;
+            if (extractedState.ready()) {
+                destination = extractedState;
+                lastReady.put(portal.id(),
+                        new CachedDestination(extractedState, lastExtractStartNanos));
+            } else {
+                destination = reusable(portal, extractedState.failureReason());
+                if (destination == null) {
+                    continue;
+                }
             }
 
             final PortalMaskGeometry.Mask mask = PortalMaskGeometry.build(
@@ -233,13 +276,13 @@ public final class PortalRenderManager {
             }
             final ChunkSectionsToRender chunkRender = chunkSections.prepare(
                     levelRenderer.sectionRenderDispatcher(), view.viewRotation(),
-                    extractedState.sections(), atlasWidth, atlasHeight, options);
-            extracted.add(new PortalRenderData(portal, view, extractedState.state(), extractedState.hitboxes(),
-                    extractedState.sections(), new Matrix4f(view.mainViewProjection()),
+                    destination.sections(), atlasWidth, atlasHeight, options);
+            extracted.add(new PortalRenderData(portal, view, destination.state(), destination.hitboxes(),
+                    destination.sections(), new Matrix4f(view.mainViewProjection()),
                     mainCamera.pos, mask, chunkRender, 1, 0,
-                    extractedState.sectionCount()));
+                    destination.sectionCount()));
             rendered.add(portal.id());
-            sectionCount += extractedState.sectionCount();
+            sectionCount += destination.sectionCount();
             rootsRendered++;
 
             if (PortalCaptureSettings.MAX_RECURSION <= 1) {
@@ -247,7 +290,7 @@ public final class PortalRenderManager {
             }
             final PortalRenderData child = extractChild(
                     minecraft, camera, deltaTracker, partialTick, level, levelRenderer,
-                    gameRenderer, portal, view, extractedState, rendered, width, height,
+                    gameRenderer, portal, view, destination, rendered, width, height,
                     atlasWidth, atlasHeight, options);
             if (child != null) {
                 extracted.add(child);
@@ -262,12 +305,91 @@ public final class PortalRenderManager {
             RenderSystem.resizeAllAutoStorageIndexBuffers();
         }
         layers = List.copyOf(extracted);
+        pruneReady();
         lastVisiblePortals = rootsRendered;
         lastSectionCount = sectionCount;
+        int maxLayer = 0;
+        for (PortalRenderData data : extracted) {
+            maxLayer = Math.max(maxLayer, data.layer());
+        }
+        publishExtract(rootsRendered, maxLayer, sectionCount);
         if (PortalCaptureSettings.TRACE) {
             PortalRenderDiagnostics.round(lastVisiblePortals, lastSectionCount, 0.0,
                     (System.nanoTime() - lastExtractStartNanos) / 1.0e6, 0L);
         }
+    }
+
+    /**
+     * Publishes the per-frame counters for the F3 stats entry.
+     *
+     * @param portals    root portals rendered this frame
+     * @param maxLayer   deepest recursion layer rendered
+     * @param sections   chunk sections extracted for all layers
+     */
+    private void publishExtract(int portals, int maxLayer, int sections) {
+        final long now = System.nanoTime();
+        lastExtractMillis = (now - lastExtractStartNanos) / 1.0e6;
+        stats = new PortalRenderStats(portals, maxLayer, sections,
+                lastExtractMillis, lastPassMillis, now);
+    }
+
+    /**
+     * Returns the last ready destination extraction for a portal when this
+     * frame's extraction failed but the previous one is still fresh enough.
+     *
+     * <p>Section meshes compile asynchronously, so a portal that just came into
+     * view fails extraction for the first frame or two. Dropping the opening for
+     * those frames is what made the destination image blink: the same pixels
+     * showed the entry world instead. Reusing the previous extraction keeps the
+     * image on screen while the meshes catch up; after
+     * {@link PortalCaptureSettings#MAX_INTERVAL_NANOS} the entry is dropped so a
+     * portal that really lost its destination stops being drawn.</p>
+     */
+    private PortalVisibility.Result reusable(PortalSnapshot portal, String reason) {
+        final CachedDestination cached = lastReady.get(portal.id());
+        if (cached == null) {
+            PortalRenderDiagnostics.skipped(portal, reason);
+            return null;
+        }
+        final long age = lastExtractStartNanos - cached.nanos();
+        if (age < 0L || age > PortalCaptureSettings.MAX_INTERVAL_NANOS) {
+            lastReady.remove(portal.id());
+            PortalRenderDiagnostics.skipped(portal, reason);
+            return null;
+        }
+        traceReuse(portal, reason, age);
+        return cached.result();
+    }
+
+    private static long lastReuseLogNanos = -1_000_000_000L;
+
+    /**
+     * Rate-limited (max one per second) note that a frame was served from the
+     * reuse cache. Useful when comparing a windowed run against a fullscreen
+     * one: it separates "the destination extraction keeps failing" from
+     * "the destination content itself is unstable".
+     */
+    private static void traceReuse(PortalSnapshot portal, String reason, long ageNanos) {
+        if (!PortalCaptureSettings.TRACE) {
+            return;
+        }
+        final long now = System.nanoTime();
+        if (now - lastReuseLogNanos < 1_000_000_000L) {
+            return;
+        }
+        lastReuseLogNanos = now;
+        Crythst.LOGGER.info("Crythst portal '{}' reuses a destination pass {}ms old ({})",
+                portal.name(), ageNanos / 1_000_000L, reason);
+    }
+
+    /**
+     * Drops cached extractions that are no longer fresh, so removed portals do
+     * not keep a destination state alive.
+     */
+    private void pruneReady() {
+        lastReady.values().removeIf(
+                cached -> lastExtractStartNanos - cached.nanos()
+                        > PortalCaptureSettings.MAX_INTERVAL_NANOS);
     }
 
     private PortalRenderData extractChild(Minecraft minecraft, Camera camera,
@@ -284,7 +406,7 @@ public final class PortalRenderManager {
         final Vector3d parentPosition = new Vector3d(
                 parentCamera.pos.x, parentCamera.pos.y, parentCamera.pos.z);
         final Set<UUID> ancestors = Set.of(parent.id());
-        for (PortalSnapshot portal : PortalClientCache.get()) {
+        for (PortalSnapshot portal : PortalClientCache.effective(lastExtractStartNanos)) {
             if (rendered.contains(portal.id())
                     || !portal.dimension().equals(level.dimension())
                     || !portal.viewableIn(level.dimension())) {
@@ -356,6 +478,7 @@ public final class PortalRenderManager {
 
     private void close() {
         layers = List.of();
+        lastReady.clear();
         pass.close();
         if (chunkSections != null) {
             chunkSections.close();
