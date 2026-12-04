@@ -58,8 +58,31 @@ public final class RegionTickService {
         if (!REGISTERED.compareAndSet(false, true)) {
             return;
         }
+        ServerTickEvents.START_LEVEL_TICK.register(RegionTickService::beginStepTicks);
         ServerTickEvents.END_LEVEL_TICK.register(RegionTickService::tickLevel);
         Crythst.LOGGER.info("Crythst region tick service registered (random ticks are opt-in)");
+    }
+
+    /**
+     * Start-of-level hook: marks exactly the requested frozen step regions as
+     * unfrozen for this one vanilla level tick, so step advances the same
+     * block/fluid/block-entity/entity work as a normal tick.
+     */
+    public static void beginStepTicks(ServerLevel level) {
+        if (!CrythstModules.isEnabled(CrythstModule.WORLD_RUNTIME)) {
+            return;
+        }
+        final WorldRuntime runtime = WorldRuntime.get(level);
+        for (WorldRegion region : runtime.regions()) {
+            if (!region.enabled()) {
+                continue;
+            }
+            final RegionTickControl control = runtime.tickControl(region.name());
+            if (control.frozen() && control.stepTicks() > 0) {
+                control.beginStepTick();
+                control.consumeStep();
+            }
+        }
     }
 
     /** End-of-level hook; also usable directly from tests. */
@@ -75,15 +98,13 @@ public final class RegionTickService {
                 continue;
             }
             final RegionTickSettings settings = region.tickSettings();
-            if (!settings.hasExecutableWork()) {
+            final RegionTickControl control = runtime.tickControl(region.name());
+            if (control.steppingThisTick()) {
+                // The vanilla level tick already ran the requested step pass.
+                control.endStepTick();
                 continue;
             }
-            final RegionTickControl control = runtime.tickControl(region.name());
-            if (control.frozen()) {
-                if (control.stepTicks() > 0) {
-                    control.consumeStep();
-                    tickNow(runtime, region, randomTickSpeed(level));
-                }
+            if (!settings.hasExecutableWork() || control.frozen()) {
                 continue;
             }
             if (control.sprintTicks() > 0) {

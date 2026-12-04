@@ -23,6 +23,7 @@ public final class RegionTickControl {
     private float rate = DEFAULT_RATE;
     private int sprintTicks;
     private int stepTicks;
+    private boolean steppingThisTick;
 
     public boolean frozen() {
         return frozen;
@@ -77,6 +78,20 @@ public final class RegionTickControl {
 
     public int stepTicks() {
         return stepTicks;
+    }
+
+    /** Marks the current server tick as an explicit frozen step tick. */
+    public void beginStepTick() {
+        steppingThisTick = true;
+    }
+
+    /** Clears the explicit frozen step marker after the level tick. */
+    public void endStepTick() {
+        steppingThisTick = false;
+    }
+
+    public boolean steppingThisTick() {
+        return steppingThisTick;
     }
 
     /** Requests {@code ticks} region passes while frozen. */
