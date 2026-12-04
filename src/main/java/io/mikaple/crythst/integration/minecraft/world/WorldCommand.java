@@ -212,16 +212,14 @@ public final class WorldCommand {
         try {
             final ColumnPos from = ColumnPosArgument.getColumnPos(context, "from");
             final ColumnPos to = ColumnPosArgument.getColumnPos(context, "to");
-            final RegionBounds bounds = RegionBounds.fromCorners(
-                    from.x(), from.z(), to.x(), to.z(),
-                    level.getMinY(), level.getMaxY());
+            final RegionBounds bounds = RegionBounds.xzOnly(
+                    from.x(), from.z(), to.x(), to.z());
             final WorldRegion region = WorldRuntime.get(level).create(
                     new WorldRegion(name(context, "name"), level.dimension(), bounds,
                             true, RegionAttributes.EMPTY, RegionTickSettings.DEFAULT));
             source.sendSuccess(() -> Component.literal(
                     "Created region " + region.describe()
-                            + " (XZ columns, full world height "
-                            + level.getMinY() + ".." + level.getMaxY() + ")"), true);
+                            + " (XZ columns, no Y range)"), true);
             return 1;
         } catch (IllegalArgumentException | IllegalStateException error) {
             source.sendFailure(Component.literal("Could not create region: " + error.getMessage()));
@@ -303,11 +301,14 @@ public final class WorldCommand {
         source.sendSuccess(() -> Component.literal("Region " + region.name()), false);
         source.sendSuccess(() -> Component.literal("  dimension="
                 + region.dimension().identifier() + " enabled=" + region.enabled()), false);
-        source.sendSuccess(() -> Component.literal("  bounds=" + region.bounds().describe()
-                + " size=" + region.bounds().sizeX() + "x" + region.bounds().sizeY()
-                + "x" + region.bounds().sizeZ()
-                + " volume=" + region.bounds().volume()
-                + " chunks=" + region.bounds().chunkCount()), false);
+        final RegionBounds bounds = region.bounds();
+        final String sizeText = bounds.hasYRange()
+                ? " size=" + bounds.sizeX() + "x" + bounds.sizeY() + "x" + bounds.sizeZ()
+                + " volume=" + bounds.volume()
+                : " xz=" + bounds.sizeX() + "x" + bounds.sizeZ()
+                + " columns=" + bounds.horizontalArea();
+        source.sendSuccess(() -> Component.literal("  bounds=" + bounds.describe()
+                + sizeText + " chunks=" + bounds.chunkCount()), false);
         source.sendSuccess(() -> Component.literal("  ticks=interval " + region.tickSettings().intervalTicks()
                 + " auto=" + region.tickSettings().autoTick()
                 + " random=" + region.tickSettings().randomTicks()

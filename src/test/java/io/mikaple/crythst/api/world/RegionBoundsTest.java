@@ -111,6 +111,43 @@ class RegionBoundsTest {
     }
 
     @Test
+    void xzOnlyHasNoVerticalRangeAndIgnoresY() {
+        final RegionBounds bounds = RegionBounds.xzOnly(10, 20, -5, -2);
+
+        assertEquals(-5, bounds.west());
+        assertEquals(-2, bounds.north());
+        assertEquals(10, bounds.east());
+        assertEquals(20, bounds.south());
+        assertFalse(bounds.hasYRange());
+        assertEquals(0, bounds.sizeY());
+        assertEquals(0L, bounds.volume());
+        assertEquals(16L * 23L, bounds.horizontalArea());
+        assertTrue(bounds.contains(0, Integer.MIN_VALUE, 0));
+        assertTrue(bounds.contains(0, Integer.MAX_VALUE, 0));
+        assertFalse(bounds.contains(-6, 0, 0));
+        assertTrue(bounds.describe().contains("Y[any]"));
+    }
+
+    @Test
+    void xzOnlyIntersectsAndExpandsHorizontally() {
+        final RegionBounds a = RegionBounds.xzOnly(0, 0, 10, 10);
+        final RegionBounds b = RegionBounds.xzOnly(10, 10, 20, 20);
+
+        assertTrue(a.intersects(b));
+        assertEquals(RegionBounds.xzOnly(10, 10, 10, 10), a.intersection(b).orElseThrow());
+        assertEquals(RegionBounds.xzOnly(-2, -2, 12, 12), a.expand(2));
+    }
+
+    @Test
+    void xzOnlyNbtRoundTripKeepsAbsentVerticalRange() {
+        final RegionBounds bounds = RegionBounds.xzOnly(-1, -2, 3, 4);
+        final RegionBounds restored = RegionBounds.fromTag(bounds.toTag());
+
+        assertEquals(bounds, restored);
+        assertFalse(restored.hasYRange());
+    }
+
+    @Test
     void nbtRoundTripKeepsCanonicalBounds() {
         final RegionBounds bounds = new RegionBounds(-1, -2, 3, 4, -64, 320);
         final CompoundTag tag = bounds.toTag();
