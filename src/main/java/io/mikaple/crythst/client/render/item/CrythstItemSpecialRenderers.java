@@ -1,6 +1,7 @@
 package io.mikaple.crythst.client.render.item;
 
 import io.mikaple.crythst.Crythst;
+import io.mikaple.crythst.client.render.star.StarItemModelRenderer;
 import net.minecraft.client.renderer.special.SpecialModelRenderers;
 import net.minecraft.resources.Identifier;
 

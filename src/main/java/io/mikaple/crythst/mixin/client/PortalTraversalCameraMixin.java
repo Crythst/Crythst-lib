@@ -2,7 +2,7 @@ package io.mikaple.crythst.mixin.client;
 
 import io.mikaple.crythst.client.render.portal.PortalCrossingController;
 import io.mikaple.crythst.integration.minecraft.PlayerGravity;
-import io.mikaple.crythst.integration.portal.PortalTransform;
+import io.mikaple.crythst.physics.portal.PortalTransform;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;

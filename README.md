@@ -87,9 +87,12 @@ Crythst 位于 **Sable → sable-port → Crythst** 的生态下游，但它不�
 | `integration.minecraft.storage` | 结构快照、方块实体 NBT、持久化、稳定 UUID | `StructurePersistence`, `StructureSavedData` |
 | `network.structure` | 多人结构快照/姿态/移除同步 | `StructureSync`, `ClientStructureCache` |
 | `client.render.structure` | 真实方块模型渲染、分 section 批量缓存、结构轮廓、F3+F6 调试层 | `BatchedStructureRenderer`, `StructureSelectionOutline`, `CrythstPhysicsDebugRenderer` |
-| `client.render.item/block` | 物品 special model、star 着色器、无 BER submit 的方块特殊渲染 | `StarItemModelRenderer`, `SpecialBlockRenderManager` |
-| `client.texture` | 灰度图着色、外轮廓、运行时实体纹理（无资源重载） | `GrayscaleColorizer`, `GrayscaleFormula`, `RuntimeTextureCache` |
-| `integration.portal` | 传送门平面、传送变换、沉浸式表面 | `PortalManager`, `PortalRenderer` |
+| `client.render.item` | 物品 special model 注册 | `CrythstItemSpecialRenderers` |
+| `client.render.star` | 星空物品着色器、两遍深度掩码与纯数学 | `StarItemModelRenderer`, `StarRenderTypes`, `StarRenderPlan`, `StarMaskMath` |
+| `client.render.block` | 无 BER submit 的方块特殊渲染 | `SpecialBlockRenderManager` |
+| `client.textures` | 灰度图着色、外轮廓、运行时实体纹理（无资源重载） | `GrayscaleColorizer`, `GrayscaleFormula`, `RuntimeTextureCache` |
+| `physics.portal` | 传送门平面、传送变换、服务端穿越权威 | `PortalManager`, `PortalTeleporter` |
+| `physics.portal.network` | 传送门同步/穿越 payload | `PortalSyncPayload`, `PortalTraversalPayload` |
 | `integration.create` | Create-Fly 软兼容（compileOnly） | `CreateCompat`, `CreateStructureBridge` |
 
 ## 目录
@@ -494,7 +497,8 @@ PhysicsStructure structure = physics.createStructure(
 | `io.mikaple.crythst.physics.bullet` | libbulletjme 后端实现 | `BulletPhysicsEngine`, `BulletPhysicsWorld`, `BulletBodyHandle`, `BulletNatives` |
 | `io.mikaple.crythst.integration.minecraft` | Minecraft 服务端集成 | `MinecraftPhysics`, `LevelPhysics`, `PhysicsTicker`, `BlockVoxelVolume` |
 | `io.mikaple.crythst.integration.fabric` | Fabric 入口、命令、客户端调试 | `CrythstFabric`, `CrythstCommand`, `CrythstClient`, `CrythstPhysicsDebugRenderer` |
-| `io.mikaple.crythst.client.render.item` | 物品 special model / star 着色器 | `StarItemModelRenderer`, `CrythstItemSpecialRenderers` |
+| `io.mikaple.crythst.client.render.item` | 物品 special model 注册 | `CrythstItemSpecialRenderers` |
+| `io.mikaple.crythst.client.render.star` | 星空物品着色器与深度掩码 | `StarItemModelRenderer`, `StarRenderTypes`, `StarRenderPlan`, `StarMaskMath` |
 | `io.mikaple.crythst.client.render.block` | 无 BER submit 的方块特殊渲染 | `SpecialBlockRenderManager`, `ItemModelBlockRenderer` |
 | `io.mikaple.crythst.integration.minecraft.mass` | 数据驱动方块质量/摩擦/浮力 | `BlockPhysicsRegistry`, `BlockMassReload` |
 | `io.mikaple.crythst.integration.minecraft.player` | 玩家 OBB 碰撞与重力姿态 | `PlayerObbCollision`, `PlayerObb` |
@@ -504,14 +508,15 @@ PhysicsStructure structure = physics.createStructure(
 | `io.mikaple.crythst.integration.minecraft.entity.placement` | 结构表面实体放置（刷怪蛋/展示框/模组实体物品） | `StructureEntityPlacement`, `StructureEntityPlacementHandler`, `StructureEntityPlacementMath` |
 | `io.mikaple.crythst.integration.minecraft.buoyancy` | 流体浮力 | `BuoyancyManager`, `BuoyancyMath` |
 | `io.mikaple.crythst.integration.minecraft.storage` | 结构/方块实体持久化 | `StructurePersistence`, `StructureSavedData` |
-| `io.mikaple.crythst.integration.portal` | 传送门与传送变换 | `PortalManager`, `PortalTeleporter` |
+| `io.mikaple.crythst.physics.portal` | 传送门与传送变换 | `PortalManager`, `PortalTeleporter` |
+| `io.mikaple.crythst.physics.portal.network` | 传送门同步/穿越 payload | `PortalSyncPayload`, `PortalTraversalPayload` |
 | `io.mikaple.crythst.integration.create` | Create-Fly 软兼容 | `CreateCompat`, `CreateStructureBridge` |
 | `io.mikaple.crythst.network.structure` | 多人结构同步协议 | `StructureSyncProtocol`, `StructureSnapshotPayload` |
 | `io.mikaple.crythst.client.network` | 客户端结构快照缓存 | `ClientStructureCache` |
 | `io.mikaple.crythst.client.render.structure` | 真实/批量结构渲染 | `BatchedStructureRenderer`, `RealStructureBlockRenderer` |
 | `io.mikaple.crythst.client.render.portal` | 传送门表面渲染 | `PortalRenderer` |
-| `io.mikaple.crythst.client.texture` | 灰度图单/双色着色与外轮廓 | `GrayscaleColorizer`, `GrayscaleFormula` |
-| `io.mikaple.crythst.client.texture.runtime` | 运行时实体纹理（无资源重载） | `RuntimeTextureCache`, `EntityGrayscaleTextures` |
+| `io.mikaple.crythst.client.textures` | 灰度图单/双色着色与外轮廓 | `GrayscaleColorizer`, `GrayscaleFormula` |
+| `io.mikaple.crythst.client.textures.runtime` | 运行时实体纹理（无资源重载） | `RuntimeTextureCache`, `EntityGrayscaleTextures` |
 | `io.mikaple.crythst.util` | 参数校验与计时代码 | `Validate`, `StepProfiler` |
 
 更详细的模块依赖方向、线程模型、固定步长、原点重定位、贪心合并、SAT、结构生命周期和调试渲染路径见 [docs/architecture.md](docs/architecture.md)。

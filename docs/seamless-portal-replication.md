@@ -6,7 +6,7 @@
 
 ## 0. 先看结论
 
-当前 `integration.portal` + `client.render.portal` 的实现**不是一个 SeamlessPortals 复刻**，而是：
+当前 `physics.portal` + `client.render.portal` 的实现**不是一个 SeamlessPortals 复刻**，而是：
 
 > 离屏渲染目标世界 → 把结果当纹理贴到一个四边形上 → 在 tick 末尾把实体 teleport 过去。
 
@@ -155,7 +155,7 @@
 ### 4.1 模块划分
 
 ```text
-integration/portal/
+physics/portal/
   PortalShape          洞口形状（矩形/多边形）+ 局部坐标系
   PortalTransform      入口↔出口刚体变换（点/方向/四元数/速度）
   PortalLink           双向/单向链接、稳定 UUID
@@ -170,7 +170,7 @@ client/render/portal/
   PortalMask           stencil/mask 写入与递归层管理
   PortalDebug          洞口/法线/递归层/性能可视化
 
-network/portal/
+physics/portal/network/
   PortalSync           S2C 定义/链接/移除/移动
   ClientPortalCache    渲染线程只读快照
 ```
@@ -287,13 +287,13 @@ S2C PortalPoseUpdate  (id, pose, tick)   // 移动传送门
 
 | 文件 | 处理 |
 |---|---|
-| `integration/portal/PortalPlane.java` | 保留数学，扩展为 `PortalShape`（多边形） |
-| `integration/portal/PortalTransform.java` | 保留，补 inverse/速度/角速度测试 |
-| `integration/portal/PortalSavedData.java` | 保留持久化，补版本迁移 |
-| `integration/portal/PortalManager.java` | 保留注册表，拆分服务端/客户端 |
-| `integration/portal/Portal.java` | 保留实体模型 |
+| `physics/portal/PortalPlane.java` | 保留数学，扩展为 `PortalShape`（多边形） |
+| `physics/portal/PortalTransform.java` | 保留，补 inverse/速度/角速度测试 |
+| `physics/portal/PortalSavedData.java` | 保留持久化，补版本迁移 |
+| `physics/portal/PortalManager.java` | 保留注册表，拆分服务端/客户端 |
+| `physics/portal/Portal.java` | 保留实体模型 |
 | `integration/fabric/portal/PortalCommand.java` | 保留命令，补显式坐标/朝向创建 |
-| `integration/portal/PortalCrossing.java` | 保留为数学工具；服务端/客户端语义重写 |
+| `physics/portal/PortalCrossing.java` | 保留为数学工具；服务端/客户端语义重写 |
 
 ### 5.2 替换
 
@@ -307,14 +307,14 @@ S2C PortalPoseUpdate  (id, pose, tick)   // 移动传送门
 | `client/render/portal/PortalCaptureMixins` | 改为目标相机 extract 钩子 |
 | `client/render/portal/PortalSectionVisibility.java` | 改为目标相机专属可见性 |
 | `client/render/portal/PortalTeleportFade.java` | 连续穿越后删除/降为调试 |
-| `integration/portal/PortalTeleporter.java` | 重写穿越语义，不再 tick 末 teleport 为主路径 |
+| `physics/portal/PortalTeleporter.java` | 重写穿越语义，不再 tick 末 teleport 为主路径 |
 
 ### 5.3 新增
 
 - `PortalShape` / `PortalMask` / `PortalRenderPass`
 - `PortalVisibility`（目标相机 section/entity/BE 提取）
 - `PortalClip`（齐次近平面裁剪）
-- `network/portal/*`
+- `physics/portal/network/*`
 - 游戏内自动测试与截图回归。
 
 ---

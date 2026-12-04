@@ -5,7 +5,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.resource.ResourceHandle;
 import com.mojang.blaze3d.systems.RenderSystem;
 import io.mikaple.crythst.Crythst;
-import io.mikaple.crythst.integration.portal.PortalSnapshot;
+import io.mikaple.crythst.physics.portal.PortalSnapshot;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.Camera;
@@ -57,6 +57,10 @@ public final class PortalRenderManager {
 
     private final PortalVisibility visibility = new PortalVisibility();
     private final PortalRenderPass pass = new PortalRenderPass();
+    private final PortalCaptureScheduler captureScheduler = new PortalCaptureScheduler(
+            PortalCaptureSettings.BASE_INTERVAL_NANOS,
+            PortalCaptureSettings.MAX_INTERVAL_NANOS,
+            PortalCaptureSettings.IDLE_REFRESH_NANOS);
     /** Lazily created on the render thread; dedicated per-frame section storage. */
     private PortalChunkSections chunkSections;
     /**
@@ -79,6 +83,11 @@ public final class PortalRenderManager {
     private volatile double lastExtractMillis;
     private volatile double lastPassMillis;
     private long lastExtractStartNanos;
+    private long lastSuccessfulExtractNanos;
+    private Vec3 lastCameraPosition;
+    private float lastCameraYaw;
+    private float lastCameraPitch;
+    private long lastPortalSignature;
     private static volatile PortalRenderStats stats = PortalRenderStats.EMPTY;
 
     /** A destination extraction held over from an earlier frame. */
@@ -237,6 +246,18 @@ public final class PortalRenderManager {
         roots.sort(Comparator.comparingDouble(
                 portal -> portal.plane().distanceSquared(cameraPosition)));
 
+        final long now = lastExtractStartNanos;
+        final long imageAge = lastSuccessfulExtractNanos == 0L
+                ? Long.MAX_VALUE : Math.max(0L, now - lastSuccessfulExtractNanos);
+        final boolean poseDirty = cameraOrPortalPoseChanged(mainCamera, roots);
+        if (!layers.isEmpty() && !captureScheduler.due(now, poseDirty, imageAge)) {
+            // Nothing that affects the portal image moved. Reusing the previous
+            // frame skips one full LevelRenderState extraction and section scan
+            // while the destination entities/weather refresh at the idle rate.
+            return;
+        }
+        captureScheduler.markAttempt(now);
+
         final List<PortalRenderData> extracted = new ArrayList<>();
         final Set<UUID> rendered = new HashSet<>();
         int sectionCount = 0;
@@ -313,6 +334,7 @@ public final class PortalRenderManager {
             maxLayer = Math.max(maxLayer, data.layer());
         }
         publishExtract(rootsRendered, maxLayer, sectionCount);
+        lastSuccessfulExtractNanos = now;
         if (PortalCaptureSettings.TRACE) {
             PortalRenderDiagnostics.round(lastVisiblePortals, lastSectionCount, 0.0,
                     (System.nanoTime() - lastExtractStartNanos) / 1.0e6, 0L);
@@ -326,6 +348,61 @@ public final class PortalRenderManager {
      * @param maxLayer   deepest recursion layer rendered
      * @param sections   chunk sections extracted for all layers
      */
+    /**
+     * True when the main camera or any visible portal plane moved enough to
+     * invalidate the previous destination image. The comparison is deliberately
+     * tight: a moving camera must never reuse a stale destination.
+     */
+    private boolean cameraOrPortalPoseChanged(CameraRenderState camera,
+                                              List<PortalSnapshot> roots) {
+        final long signature = portalSignature(roots);
+        final boolean changed = lastCameraPosition == null
+                || camera.pos.distanceToSqr(lastCameraPosition)
+                        > PortalCaptureSettings.REUSE_DISTANCE_SQUARED
+                || Math.abs(camera.yRot - lastCameraYaw)
+                        > PortalCaptureSettings.REUSE_ANGLE_DEGREES
+                || Math.abs(camera.xRot - lastCameraPitch)
+                        > PortalCaptureSettings.REUSE_ANGLE_DEGREES
+                || signature != lastPortalSignature;
+        if (!changed) {
+            return false;
+        }
+        lastCameraPosition = camera.pos;
+        lastCameraYaw = camera.yRot;
+        lastCameraPitch = camera.xRot;
+        lastPortalSignature = signature;
+        return true;
+    }
+
+    /** Cheap structural signature for moving carriers and edited portal lists. */
+    private static long portalSignature(List<PortalSnapshot> portals) {
+        long hash = 0x9E3779B97F4A7C15L;
+        for (PortalSnapshot portal : portals) {
+            hash = 31L * hash + portal.id().getMostSignificantBits();
+            hash = 31L * hash + portal.id().getLeastSignificantBits();
+            hash = mixPlane(hash, portal.plane());
+            hash = mixPlane(hash, portal.destinationPlane());
+        }
+        return hash;
+    }
+
+    private static long mixPlane(long hash, io.mikaple.crythst.physics.portal.PortalPlane plane) {
+        if (plane == null) {
+            return hash;
+        }
+        final Vector3d origin = plane.origin();
+        final Vector3d normal = plane.normal();
+        hash = 31L * hash + Double.doubleToLongBits(origin.x);
+        hash = 31L * hash + Double.doubleToLongBits(origin.y);
+        hash = 31L * hash + Double.doubleToLongBits(origin.z);
+        hash = 31L * hash + Double.doubleToLongBits(normal.x);
+        hash = 31L * hash + Double.doubleToLongBits(normal.y);
+        hash = 31L * hash + Double.doubleToLongBits(normal.z);
+        hash = 31L * hash + Double.doubleToLongBits(plane.width());
+        hash = 31L * hash + Double.doubleToLongBits(plane.height());
+        return hash;
+    }
+
     private void publishExtract(int portals, int maxLayer, int sections) {
         final long now = System.nanoTime();
         lastExtractMillis = (now - lastExtractStartNanos) / 1.0e6;

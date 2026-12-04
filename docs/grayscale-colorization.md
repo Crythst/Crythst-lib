@@ -1,6 +1,6 @@
 # Grayscale colorization
 
-This document describes `io.mikaple.crythst.client.texture.GrayscaleColorizer`, a
+This document describes `io.mikaple.crythst.client.textures.GrayscaleColorizer`, a
 pure-Java utility that turns a grayscale mask into a tinted image with one or two
 base colours. It is pixel maths only: no renderer, no `NativeImage`, and no
 Minecraft classes, so it can be unit-tested directly.

@@ -1,6 +1,6 @@
 package io.mikaple.crythst.client.render.portal;
 
-import io.mikaple.crythst.integration.portal.PortalTransform;
+import io.mikaple.crythst.physics.portal.PortalTransform;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaterniond;

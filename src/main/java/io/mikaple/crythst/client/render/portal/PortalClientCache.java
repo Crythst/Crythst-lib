@@ -1,12 +1,12 @@
 package io.mikaple.crythst.client.render.portal;
 
 import io.mikaple.crythst.client.network.ClientStructureCache;
-import io.mikaple.crythst.integration.portal.PortalAnchor;
-import io.mikaple.crythst.integration.portal.PortalPlane;
-import io.mikaple.crythst.integration.portal.PortalShape;
-import io.mikaple.crythst.integration.portal.PortalSnapshot;
+import io.mikaple.crythst.physics.portal.PortalAnchor;
+import io.mikaple.crythst.physics.portal.PortalPlane;
+import io.mikaple.crythst.physics.portal.PortalShape;
+import io.mikaple.crythst.physics.portal.PortalSnapshot;
 import io.mikaple.crythst.math.Transform3d;
-import io.mikaple.crythst.network.portal.PortalSyncPayload;
+import io.mikaple.crythst.physics.portal.network.PortalSyncPayload;
 
 import java.util.ArrayList;
 import java.util.List;

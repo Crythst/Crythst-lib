@@ -9,7 +9,7 @@ import io.mikaple.crythst.integration.minecraft.mass.BlockMassReload;
 import io.mikaple.crythst.integration.minecraft.storage.StructurePersistence;
 import io.mikaple.crythst.integration.create.CreateCompat;
 import io.mikaple.crythst.integration.fabric.network.StructureSync;
-import io.mikaple.crythst.integration.portal.PortalManager;
+import io.mikaple.crythst.physics.portal.PortalManager;
 import io.mikaple.crythst.integration.minecraft.PhysicsTicker;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;

@@ -1,8 +1,8 @@
 package io.mikaple.crythst.client.render.portal;
 
-import io.mikaple.crythst.integration.portal.PortalPlane;
-import io.mikaple.crythst.integration.portal.PortalShape;
-import io.mikaple.crythst.integration.portal.PortalSnapshot;
+import io.mikaple.crythst.physics.portal.PortalPlane;
+import io.mikaple.crythst.physics.portal.PortalShape;
+import io.mikaple.crythst.physics.portal.PortalSnapshot;
 import io.mikaple.crythst.math.Aabb;
 import net.minecraft.client.Minecraft;
 import net.minecraft.gizmos.GizmoStyle;

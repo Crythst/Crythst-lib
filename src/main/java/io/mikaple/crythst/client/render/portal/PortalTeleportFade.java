@@ -1,8 +1,8 @@
 package io.mikaple.crythst.client.render.portal;
 
 import io.mikaple.crythst.Crythst;
-import io.mikaple.crythst.integration.portal.PortalCrossing;
-import io.mikaple.crythst.integration.portal.PortalSnapshot;
+import io.mikaple.crythst.physics.portal.PortalCrossing;
+import io.mikaple.crythst.physics.portal.PortalSnapshot;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.DeltaTracker;

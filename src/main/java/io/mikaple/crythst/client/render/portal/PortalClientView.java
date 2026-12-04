@@ -1,7 +1,7 @@
 package io.mikaple.crythst.client.render.portal;
 
-import io.mikaple.crythst.integration.portal.PortalManager;
-import io.mikaple.crythst.integration.portal.PortalSnapshot;
+import io.mikaple.crythst.physics.portal.PortalManager;
+import io.mikaple.crythst.physics.portal.PortalSnapshot;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;

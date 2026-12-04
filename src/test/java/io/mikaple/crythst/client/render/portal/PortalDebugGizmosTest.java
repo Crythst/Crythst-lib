@@ -1,9 +1,9 @@
 package io.mikaple.crythst.client.render.portal;
 
-import io.mikaple.crythst.integration.portal.PortalAnchor;
-import io.mikaple.crythst.integration.portal.PortalPlane;
-import io.mikaple.crythst.integration.portal.PortalShape;
-import io.mikaple.crythst.integration.portal.PortalSnapshot;
+import io.mikaple.crythst.physics.portal.PortalAnchor;
+import io.mikaple.crythst.physics.portal.PortalPlane;
+import io.mikaple.crythst.physics.portal.PortalShape;
+import io.mikaple.crythst.physics.portal.PortalSnapshot;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;

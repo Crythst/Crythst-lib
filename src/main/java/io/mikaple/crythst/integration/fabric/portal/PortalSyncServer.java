@@ -1,12 +1,12 @@
 package io.mikaple.crythst.integration.fabric.portal;
 
 import io.mikaple.crythst.Crythst;
-import io.mikaple.crythst.integration.portal.PortalManager;
-import io.mikaple.crythst.integration.portal.PortalTeleporter;
-import io.mikaple.crythst.network.portal.PortalRequestPayload;
-import io.mikaple.crythst.network.portal.PortalSyncPayload;
-import io.mikaple.crythst.network.portal.PortalSyncProtocol;
-import io.mikaple.crythst.network.portal.PortalTraversalPayload;
+import io.mikaple.crythst.physics.portal.PortalManager;
+import io.mikaple.crythst.physics.portal.PortalTeleporter;
+import io.mikaple.crythst.physics.portal.network.PortalRequestPayload;
+import io.mikaple.crythst.physics.portal.network.PortalSyncPayload;
+import io.mikaple.crythst.physics.portal.network.PortalSyncProtocol;
+import io.mikaple.crythst.physics.portal.network.PortalTraversalPayload;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;

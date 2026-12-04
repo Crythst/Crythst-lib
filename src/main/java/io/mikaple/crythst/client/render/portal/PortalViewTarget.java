@@ -1,7 +1,7 @@
 package io.mikaple.crythst.client.render.portal;
 
 import com.mojang.blaze3d.pipeline.TextureTarget;
-import io.mikaple.crythst.integration.portal.PortalSnapshot;
+import io.mikaple.crythst.physics.portal.PortalSnapshot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -168,8 +168,8 @@ final class PortalViewTarget {
                 && a.linkedPortalId().equals(b.linkedPortalId());
     }
 
-    private static boolean samePlane(io.mikaple.crythst.integration.portal.PortalPlane a,
-                                     io.mikaple.crythst.integration.portal.PortalPlane b) {
+    private static boolean samePlane(io.mikaple.crythst.physics.portal.PortalPlane a,
+                                     io.mikaple.crythst.physics.portal.PortalPlane b) {
         if (a == null || b == null) {
             return a == b;
         }

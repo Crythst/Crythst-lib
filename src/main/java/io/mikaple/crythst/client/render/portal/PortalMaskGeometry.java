@@ -1,6 +1,6 @@
 package io.mikaple.crythst.client.render.portal;
 
-import io.mikaple.crythst.integration.portal.PortalShape;
+import io.mikaple.crythst.physics.portal.PortalShape;
 import org.joml.Matrix4fc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;

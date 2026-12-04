@@ -1,7 +1,7 @@
 package io.mikaple.crythst.client.render.portal;
 
-import io.mikaple.crythst.integration.portal.PortalSnapshot;
-import io.mikaple.crythst.integration.portal.PortalTransform;
+import io.mikaple.crythst.physics.portal.PortalSnapshot;
+import io.mikaple.crythst.physics.portal.PortalTransform;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;

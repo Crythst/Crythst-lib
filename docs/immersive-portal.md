@@ -20,14 +20,14 @@ state），使用 mask + composite 等价实现。
 
 | 路径 | 作用 |
 | --- | --- |
-| `integration/portal/PortalPlane.java` | 传送门平面：原点、法线、右/上基、宽高、局部↔世界坐标、平面触发体 |
-| `integration/portal/Portal.java` | 传送门定义：稳定 UUID、名称、维度、平面、链接 id |
-| `integration/portal/PortalSnapshot.java` | 跨线程只读快照（服务器 → 客户端） |
-| `integration/portal/PortalSavedData.java` | 世界存档：稳定 UUID/名称/维度/平面/链接（NBT SavedData） |
-| `integration/portal/PortalTransform.java` | 入口平面到出口平面的刚体旋转、点/方向/四元数变换、yaw/pitch 转换 |
-| `integration/portal/PortalManager.java` | 静态注册表、创建/链接/删除/列表、服务器 tick 与生命周期注册 |
-| `integration/portal/PortalCrossing.java` | 前→后平面穿越检测（上一 tick 采样点 → 当前采样点） |
-| `integration/portal/PortalTeleporter.java` | 每 tick 的实体/玩家/物理体穿越、冷却与递归保护 |
+| `physics/portal/PortalPlane.java` | 传送门平面：原点、法线、右/上基、宽高、局部↔世界坐标、平面触发体 |
+| `physics/portal/Portal.java` | 传送门定义：稳定 UUID、名称、维度、平面、链接 id |
+| `physics/portal/PortalSnapshot.java` | 跨线程只读快照（服务器 → 客户端） |
+| `physics/portal/PortalSavedData.java` | 世界存档：稳定 UUID/名称/维度/平面/链接（NBT SavedData） |
+| `physics/portal/PortalTransform.java` | 入口平面到出口平面的刚体旋转、点/方向/四元数变换、yaw/pitch 转换 |
+| `physics/portal/PortalManager.java` | 静态注册表、创建/链接/删除/列表、服务器 tick 与生命周期注册 |
+| `physics/portal/PortalCrossing.java` | 前→后平面穿越检测（上一 tick 采样点 → 当前采样点） |
+| `physics/portal/PortalTeleporter.java` | 每 tick 的实体/玩家/物理体穿越、冷却与递归保护 |
 | `integration/fabric/portal/PortalCommand.java` | `/crythst portal ...` 命令（合并进已有 `/crythst`） |
 | `client/render/portal/PortalClientCache.java` | 渲染线程只读的不可变快照缓存 |
 | `client/render/portal/PortalClientView.java` | 客户端 tick 从单机集成服务器刷新快照 |
@@ -67,7 +67,7 @@ state），使用 mask + composite 等价实现。
 建议放在 `PhysicsTicker.register();` **之后**，保证传送门 tick 在物理 tick 之后运行：
 
 ```java
-io.mikaple.crythst.integration.portal.PortalManager.register();
+io.mikaple.crythst.physics.portal.PortalManager.register();
 ```
 
 完整上下文：
@@ -75,7 +75,7 @@ io.mikaple.crythst.integration.portal.PortalManager.register();
 ```java
 CommandRegistrationCallback.EVENT.register(CrythstCommand::register);
 PhysicsTicker.register();
-io.mikaple.crythst.integration.portal.PortalManager.register();   // <-- 新增
+io.mikaple.crythst.physics.portal.PortalManager.register();   // <-- 新增
 ServerLifecycleEvents.SERVER_STOPPED.register(server -> { ... });
 ```
 

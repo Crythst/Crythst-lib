@@ -91,6 +91,9 @@
 
 ## 其他待办
 
+- [x] 包结构整理：服务端/领域 portal → `physics.portal`，payload → `physics.portal.network`；自动纹理 → `client.textures`；星空渲染 → `client.render.star`
+- [x] 服务端性能：无玩家维度跳过同步 diff、复用 tick 临时集合/映射；调试快照改为 F3 层按需发布；`config.debug` 默认关闭
+- [x] 渲染性能：静止相机/静止传送门复用上一次 destination 提取；结构渲染复用 box-id 集合与相机局部坐标 scratch
 - [x] 真实结构渲染（26.3 方块模型 + 分 section 批量缓存）
 - [x] 方块质量/摩擦/弹性数据包
 - [x] 结构方块实体（BE）数据复制/重挂载；tick 走辅助空 Level
@@ -125,7 +128,7 @@
 - [x] F3+F6 分层调试条目 `crythst:physics*`，默认全部关闭；`crythst:structure_target` 默认显示在 F3 文本
 - [x] 渲染姿态统一为 timestamped `PoseTimeline`（本地与网络结构），不再用客户端 partial tick 采样
 - [x] 地形 section 碰撞随方块编辑失效，并按刚体运动范围预取
-- [x] 调试接触点层在 `config.debug` / `/crythst debug` 下自动开启 `setDebugContactCapture`
+- [x] 调试接触点层在 `config.debug` / `/crythst debug` 或任一 F3 调试层可见时自动开启 `setDebugContactCapture`；默认关闭
 - [~] 多人结构的渲染/选择使用延迟姿态，而客户端碰撞使用最新快照；快速移动的远端结构可能有一个同步间隔的碰撞/视觉差异
 - [~] `PlayerObbCollision` 仍是移动后校正；新增 `PlayerObbSweep` 用扫掠 SAT
   （15 条 Minkowski 轴）把单 tick 穿过薄障碍的运动截断在首次接触处，穿透/隧穿
@@ -140,7 +143,7 @@
 - [x] **完整 6-DOF 约束 + 约束持久化**：每轴限位/电机、Bullet 映射、按结构 UUID + 局部锚点保存。
 - [x] **多人结构 BE NBT / 动画 / 告示牌同步**：protocol v3 分片/dirty 更新；超限条目回退模型。
 - [x] **自定义 fallback 破坏的 drops/stats**：已生成 vanilla drops、工具耐久和挖掘统计；XP 仍由 redirect 路径负责。
-- [x] **force debug UI / 自动接触点采集**：`crythst:physics_forces` + `config.debug` 自动 capture。
+- [x] **force debug UI / 自动接触点采集**：`crythst:physics_forces` + `config.debug`/F3 层按需 capture；默认不发布。
 - [~] **传送门**：同帧 masked pass、递归 2、连续穿越已实现；移动载体/跨维度目标渲染/硬件 stencil 仍缺。
 - [x] **schematic 上下文**：vanilla structure NBT + Crythst volume NBT 载入/实例化；Sponge 未支持。
 

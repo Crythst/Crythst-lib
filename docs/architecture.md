@@ -760,7 +760,7 @@ vanilla Entity.move 执行最终移动、台阶、落地和碰撞标记
 - `/crythst timing`：固定步长、步数、抖动、姿态 delta，并在客户端类可用时追加 `BatchedStructureRenderer.poseDiagnosticsText()`；
 - `/crythst align`：打印 body = structure + R*COM、碰撞 = body*(voxel-COM)、渲染 = structure*voxel 的一致性检查；
 - `/crythst entitydebug`：只读的实体/结构碰撞诊断；
-- `/crythst debug`：翻转历史 `CrythstConfig#debug` 字段。当前 F3+F6 调试层不受它控制，`config.debug` 也不参与快照生成。
+- `/crythst debug`：翻转 `CrythstConfig#debug` 字段。F3+F6 调试层仍由各自条目控制；`config.debug` 或任一可见 Crythst 调试层会启用接触捕获和每 tick 调试快照，默认关闭以避免服务端开销。
 
 ---
 

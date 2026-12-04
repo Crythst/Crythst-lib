@@ -9,7 +9,7 @@ sheet.
 The masks are the input format for the runtime texture cache used by entity and
 equipment rendering: a single grayscale mask is tinted in memory for a palette
 and the result is cached, instead of shipping one texture per colour. The pixel
-maths lives in `io.mikaple.crythst.client.texture.GrayscaleColorizer`; see
+maths lives in `io.mikaple.crythst.client.textures.GrayscaleColorizer`; see
 [`grayscale-colorization.md`](grayscale-colorization.md) for the formula in
 depth.
 

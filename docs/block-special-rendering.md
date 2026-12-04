@@ -169,7 +169,7 @@ There are two paths.
 If the block item's item model uses a `minecraft:special` model renderer, then
 `ItemModelBlockRenderer` automatically uses it. This is the intended wiring
 point for the star shader renderer in
-`io.mikaple.crythst.client.render.item.StarItemModelRenderer`:
+`io.mikaple.crythst.client.render.star.StarItemModelRenderer`:
 
 - The item model JSON points at a `minecraft:special` model whose renderer is
   the star special model.

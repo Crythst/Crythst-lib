@@ -1,10 +1,10 @@
 package io.mikaple.crythst.client.render.portal;
 
-import io.mikaple.crythst.integration.portal.PortalCrossing;
-import io.mikaple.crythst.integration.portal.PortalSnapshot;
-import io.mikaple.crythst.integration.portal.PortalTeleportMath;
-import io.mikaple.crythst.integration.portal.PortalTransform;
-import io.mikaple.crythst.network.portal.PortalTraversalPayload;
+import io.mikaple.crythst.physics.portal.PortalCrossing;
+import io.mikaple.crythst.physics.portal.PortalSnapshot;
+import io.mikaple.crythst.physics.portal.PortalTeleportMath;
+import io.mikaple.crythst.physics.portal.PortalTransform;
+import io.mikaple.crythst.physics.portal.network.PortalTraversalPayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;

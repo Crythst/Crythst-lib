@@ -4,7 +4,7 @@ import io.mikaple.crythst.Crythst;
 import io.mikaple.crythst.integration.fabric.CrythstFabric;
 import io.mikaple.crythst.integration.minecraft.PlayerGravity;
 import io.mikaple.crythst.integration.minecraft.player.PlayerRenderFrame;
-import io.mikaple.crythst.integration.portal.PortalTransform;
+import io.mikaple.crythst.physics.portal.PortalTransform;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;

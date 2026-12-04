@@ -1,7 +1,7 @@
 package io.mikaple.crythst.client.render.portal;
 
 import io.mikaple.crythst.Crythst;
-import io.mikaple.crythst.integration.portal.PortalSnapshot;
+import io.mikaple.crythst.physics.portal.PortalSnapshot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.renderer.rendertype.RenderType;

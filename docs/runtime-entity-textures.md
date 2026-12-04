@@ -1,7 +1,7 @@
 # Runtime entity textures
 
 This document describes the runtime grayscale texture pipeline in
-`io.mikaple.crythst.client.texture.runtime`. It turns a grayscale PNG into a
+`io.mikaple.crythst.client.textures.runtime`. It turns a grayscale PNG into a
 tinted `DynamicTexture`, registers it immediately with the vanilla
 `TextureManager`, and exposes it as an `Identifier` or a ready-made
 `RenderType` for entity rendering.
@@ -14,11 +14,11 @@ pack or data pack reload.
 
 | File | Role |
 | --- | --- |
-| `client/texture/runtime/RuntimeTextureKey.java` | Pure record: normalises colours and builds the deterministic dynamic identifier path. No Minecraft dependency. |
-| `client/texture/runtime/RuntimeTextureCache.java` | Loads the grayscale PNG, tints it, creates a `DynamicTexture`, registers it, and owns its lifetime. |
-| `client/texture/runtime/EntityGrayscaleTextures.java` | Entity-facing facade: `textureFor(...)` plus `armor`, `entityCutout`, `entitySolid`, `entityTranslucent`, item variants. |
-| `client/texture/runtime/RuntimeArmorTextures.java` | Opt-in diamond-armor demonstration; disabled unless a JVM property is set. |
-| `client/texture/runtime/mixin/EquipmentLayerRendererRuntimeTextureMixin.java` | Optional 26.3 armor hook, loaded only by `crythst-texture.mixins.json`. |
+| `client/textures/runtime/RuntimeTextureKey.java` | Pure record: normalises colours and builds the deterministic dynamic identifier path. No Minecraft dependency. |
+| `client/textures/runtime/RuntimeTextureCache.java` | Loads the grayscale PNG, tints it, creates a `DynamicTexture`, registers it, and owns its lifetime. |
+| `client/textures/runtime/EntityGrayscaleTextures.java` | Entity-facing facade: `textureFor(...)` plus `armor`, `entityCutout`, `entitySolid`, `entityTranslucent`, item variants. |
+| `client/textures/runtime/RuntimeArmorTextures.java` | Opt-in diamond-armor demonstration; disabled unless a JVM property is set. |
+| `client/textures/runtime/mixin/EquipmentLayerRendererRuntimeTextureMixin.java` | Optional 26.3 armor hook, loaded only by `crythst-texture.mixins.json`. |
 | `resources/crythst-texture.mixins.json` | Separate mixin config, registered by this repository's `fabric.mod.json`. The demo inside it stays disabled unless the JVM property is set. |
 | `test/.../RuntimeTextureCacheTest.java` | Pure key/identifier and colorizer integration tests. |
 
@@ -330,7 +330,7 @@ Pure tests cover key equality, colour normalisation, identifier determinism and
 the colorizer integration without starting Minecraft:
 
 ```bash
-./gradlew test --tests 'io.mikaple.crythst.client.texture.runtime.RuntimeTextureCacheTest'
+./gradlew test --tests 'io.mikaple.crythst.client.textures.runtime.RuntimeTextureCacheTest'
 ```
 
 The Minecraft-dependent upload path is compile-checked by `compileJava`.

@@ -10,10 +10,10 @@
 
 | 文件 | 作用 |
 | --- | --- |
-| `io.mikaple.crythst.client.render.item.StarItemModelRenderer` | `SpecialModelRenderer<Item>`；烘焙基础模型，提交“真实模型 + 星空遮罩”两遍 |
-| `io.mikaple.crythst.client.render.item.StarRenderTypes` | 按 `(图集, translucent)` 缓存 star 叠加层 `RenderType`，复制原版物品管线并替换着色器/深度状态；translucent 变体带 OIT 管线 |
-| `io.mikaple.crythst.client.render.item.StarRenderPlan` | 纯逻辑：两遍的渲染阶段、深度测试与顺序（可单测） |
-| `io.mikaple.crythst.client.render.item.StarMaskMath` | 纯逻辑：掩码阈值、屏幕/NDC/星空 UV、凹陷 UV 投影（可单测） |
+| `io.mikaple.crythst.client.render.star.StarItemModelRenderer` | `SpecialModelRenderer<Item>`；烘焙基础模型，提交“真实模型 + 星空遮罩”两遍 |
+| `io.mikaple.crythst.client.render.star.StarRenderTypes` | 按 `(图集, translucent)` 缓存 star 叠加层 `RenderType`，复制原版物品管线并替换着色器/深度状态；translucent 变体带 OIT 管线 |
+| `io.mikaple.crythst.client.render.star.StarRenderPlan` | 纯逻辑：两遍的渲染阶段、深度测试与顺序（可单测） |
+| `io.mikaple.crythst.client.render.star.StarMaskMath` | 纯逻辑：掩码阈值、屏幕/NDC/星空 UV、凹陷 UV 投影（可单测） |
 | `io.mikaple.crythst.client.render.item.CrythstItemSpecialRenderers` | 公开入口：id 常量与 `register()` |
 | `net.minecraft.client.renderer.rendertype.CrythstRenderTypes` | 同包桥接，调用包私有的 `RenderType.create` |
 | `assets/crythst/shaders/core/star.vsh` / `star.fsh` | 顶点/片元着色器 |
@@ -251,7 +251,7 @@ accessor 或反射。Fabric API 的 transitive access widener 也把该方法放
 
 | EnderTech | Crythst |
 | --- | --- |
-| `io.mikaple.endertech.client.models.*` | `io.mikaple.crythst.client.render.item.*` |
+| `io.mikaple.endertech.client.models.*` | `io.mikaple.crythst.client.render.star.*`（注册入口在 `client.render.item.*`） |
 | `EnderTechRenderTypes.create` | `CrythstRenderTypes.create` |
 | `Endertech.id("core/star")` | `CrythstItemSpecialRenderers.STAR_SHADER` |
 | `Endertech.id("star_item")` | `CrythstItemSpecialRenderers.STAR_PIPELINE` |

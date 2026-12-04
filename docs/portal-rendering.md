@@ -1,8 +1,8 @@
 # Portal rendering and teleport (same-FBO implementation)
 
 > Status: 2026-11-22 rewrite.
-> Scope: `integration/portal`, `client/render/portal`, `network/portal`, and the
-> portal-specific client mixins.  
+> Scope: `physics/portal`, `physics/portal/network`, `client/render/portal`, and
+> the portal-specific client mixins.
 > Design context: [`seamless-portal-replication.md`](seamless-portal-replication.md).
 
 ## 1. What is implemented

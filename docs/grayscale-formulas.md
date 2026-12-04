@@ -1,7 +1,7 @@
 # Grayscale formulas
 
 This document covers the alternative grayscale-to-colour mappings implemented by
-`io.mikaple.crythst.client.texture.SmoothGrayscaleColorizer` and
+`io.mikaple.crythst.client.textures.SmoothGrayscaleColorizer` and
 `GrayscaleFormula`. The original `GrayscaleColorizer` and its formula are
 unchanged; `GrayscaleFormula.LEGACY` delegates to them and is bit-for-bit
 identical.
