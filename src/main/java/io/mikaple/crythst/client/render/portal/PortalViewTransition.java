@@ -63,14 +63,32 @@ public final class PortalViewTransition {
         final float linear = Math.min(1.0f,
                 Math.max(0.0f, (now - startNanos) / (float) DURATION_NANOS));
         final float alpha = linear * linear * (3.0f - 2.0f * linear);
-        final Quaternionf target = new Quaternionf(state.orientation);
-        final Quaternionf blended = new Quaternionf(start).slerp(target, alpha);
+        final Quaternionf blended = shortestSlerp(start, state.orientation, alpha);
         state.orientation.set(blended);
         updateDerivedState(state);
         lastRendered.set(blended);
         if (linear >= 1.0f) {
             active = false;
         }
+    }
+
+    /**
+     * Quaternion slerp along the shortest arc.
+     *
+     * <p>q and -q represent the same orientation. JOML's slerp does not
+     * necessarily choose the sign that minimizes the travel, so the target is
+     * negated when the dot product is negative. Without this, a portal whose
+     * transform crosses the quaternion double cover can spin the camera almost
+     * a full turn instead of taking the short route.</p>
+     */
+    static Quaternionf shortestSlerp(Quaternionf from, Quaternionf to, float alpha) {
+        final Quaternionf target = new Quaternionf(to);
+        final float dot = from.x * target.x + from.y * target.y
+                + from.z * target.z + from.w * target.w;
+        if (dot < 0.0f) {
+            target.set(-target.x, -target.y, -target.z, -target.w);
+        }
+        return new Quaternionf(from).slerp(target, alpha);
     }
 
     /** Drops all state, for example on disconnect/world change. */
