@@ -1,6 +1,8 @@
 package io.mikaple.crythst.integration.minecraft.perm;
 
 import io.mikaple.crythst.Crythst;
+import io.mikaple.crythst.api.module.CrythstModule;
+import io.mikaple.crythst.api.module.CrythstModules;
 import io.mikaple.crythst.api.perm.PermissionModel;
 import io.mikaple.crythst.api.perm.PermissionService;
 import io.mikaple.crythst.api.perm.Perms;
@@ -61,6 +63,9 @@ public final class PermModule {
 
     /** Loads (or reloads) the permission file for a server. */
     public static void load(MinecraftServer server) {
+        if (!CrythstModules.isEnabled(CrythstModule.PERMISSION)) {
+            return;
+        }
         final Path path = PermissionStorage.file(server);
         try {
             final PermissionModel model = PermissionStorage.load(path);
@@ -80,6 +85,9 @@ public final class PermModule {
 
     /** Saves the current model for a server. */
     public static void save(MinecraftServer server) {
+        if (!CrythstModules.isEnabled(CrythstModule.PERMISSION)) {
+            return;
+        }
         final Path path = PermissionStorage.file(server);
         try {
             PermissionStorage.save(path, MANAGER.model());

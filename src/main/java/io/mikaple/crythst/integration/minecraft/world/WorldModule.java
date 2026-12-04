@@ -2,6 +2,8 @@ package io.mikaple.crythst.integration.minecraft.world;
 
 import com.mojang.brigadier.CommandDispatcher;
 import io.mikaple.crythst.Crythst;
+import io.mikaple.crythst.api.module.CrythstModule;
+import io.mikaple.crythst.api.module.CrythstModules;
 import io.mikaple.crythst.api.world.WorldEditBackend;
 import io.mikaple.crythst.api.world.WorldEditBackends;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
@@ -46,6 +48,9 @@ public final class WorldModule {
         RegionTickService.register();
 
         ServerLevelEvents.LOAD.register((server, level) -> {
+            if (!CrythstModules.isEnabled(CrythstModule.WORLD_RUNTIME)) {
+                return;
+            }
             try {
                 final int count = WorldRuntime.get(level).regions().size();
                 if (count > 0) {

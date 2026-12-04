@@ -1,5 +1,7 @@
 package io.mikaple.crythst.api.playerevent;
 
+import io.mikaple.crythst.api.module.CrythstModule;
+import io.mikaple.crythst.api.module.CrythstModules;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.Objects;
@@ -39,7 +41,7 @@ public final class PlayerEvents {
 
     /** Dispatches an event without interpreting its cancelled flag. */
     public static <E extends PlayerBehaviorEvent> E dispatch(E event) {
-        if (!enabled) {
+        if (!active()) {
             return event;
         }
         return BUS.dispatch(event);
@@ -51,7 +53,7 @@ public final class PlayerEvents {
      * <p>This is the check used by hooks that can prevent a vanilla action.</p>
      */
     public static <E extends PlayerBehaviorEvent> boolean fire(E event) {
-        if (!enabled) {
+        if (!active()) {
             return true;
         }
         return BUS.fire(event);
@@ -81,7 +83,11 @@ public final class PlayerEvents {
 
     /** Whether the optional player-event module has been activated. */
     public static boolean enabled() {
-        return enabled;
+        return active();
+    }
+
+    private static boolean active() {
+        return enabled && CrythstModules.isEnabled(CrythstModule.PLAYER_EVENTS);
     }
 
     /** Called by the module activation hook. */

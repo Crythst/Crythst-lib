@@ -70,6 +70,21 @@ class CrythstModulesTest {
     }
 
     @Test
+    void onlySelectsExactlyTheRequestedSet() {
+        for (CrythstModule module : CrythstModule.values()) {
+            CrythstModules.install(module, () -> { });
+        }
+        CrythstModules.initializeDefaults(true);
+
+        CrythstModules.only(CrythstModule.WORLD_RUNTIME, CrythstModule.PERMISSION);
+
+        assertTrue(CrythstModules.isEnabled(CrythstModule.WORLD_RUNTIME));
+        assertTrue(CrythstModules.isEnabled(CrythstModule.PERMISSION));
+        assertFalse(CrythstModules.isEnabled(CrythstModule.BLUEPRINT));
+        assertFalse(CrythstModules.isEnabled(CrythstModule.PLAYER_EVENTS));
+    }
+
+    @Test
     void failedActivationDoesNotLeaveTheModuleEnabled() {
         CrythstModules.install(CrythstModule.PLAYER_EVENTS, () -> {
             throw new IllegalStateException("boom");

@@ -22,9 +22,9 @@ import java.util.Set;
  * }</pre>
  *
  * <p>The call is safe before or after Crythst's own initializer. Enabling after
- * bootstrap activates the module immediately; disabling after bootstrap only
- * prevents future activation and logs a warning because event hooks and saved
- * data cannot be safely torn down.</p>
+ * bootstrap activates the module immediately. Disabling after bootstrap removes
+ * it from the active set; installed hooks check {@link #isEnabled} at runtime,
+ * but commands already registered for this server stay visible until restart.</p>
  */
 public final class CrythstModules {
     private static final EnumSet<CrythstModule> REQUESTED = EnumSet.noneOf(CrythstModule.class);
@@ -77,16 +77,41 @@ public final class CrythstModules {
     public static synchronized void disable(CrythstModule module) {
         Objects.requireNonNull(module, "module");
         EXPLICITLY_DISABLED.add(module);
-        if (ENABLED.contains(module)) {
-            Crythst.LOGGER.warn("Crythst module {} is already active; disabling now does not "
-                    + "tear down its hooks", module.id());
-        }
         REQUESTED.remove(module);
+        if (ENABLED.remove(module)) {
+            Crythst.LOGGER.info("Crythst module disabled at runtime: {}", module.id());
+        }
     }
 
     /** Convenience overload accepting the stable module id. */
     public static void disable(String moduleId) {
         disable(CrythstModule.byId(moduleId));
+    }
+
+    /**
+     * Selects exactly this module set, disabling every other optional module.
+     * This is especially useful in development, where all modules default on:
+     *
+     * <pre>{@code
+     * CrythstModules.only(CrythstModule.WORLD_RUNTIME, CrythstModule.PERMISSION);
+     * }</pre>
+     */
+    public static synchronized void only(CrythstModule... modules) {
+        final EnumSet<CrythstModule> selected = EnumSet.noneOf(CrythstModule.class);
+        if (modules != null) {
+            for (CrythstModule module : modules) {
+                if (module != null) {
+                    selected.add(module);
+                }
+            }
+        }
+        for (CrythstModule module : CrythstModule.values()) {
+            if (selected.contains(module)) {
+                enable(module);
+            } else {
+                disable(module);
+            }
+        }
     }
 
     /** Whether a module has activated successfully. */

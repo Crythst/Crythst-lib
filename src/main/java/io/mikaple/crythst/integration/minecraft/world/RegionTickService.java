@@ -1,6 +1,8 @@
 package io.mikaple.crythst.integration.minecraft.world;
 
 import io.mikaple.crythst.Crythst;
+import io.mikaple.crythst.api.module.CrythstModule;
+import io.mikaple.crythst.api.module.CrythstModules;
 import io.mikaple.crythst.api.world.RegionBounds;
 import io.mikaple.crythst.api.world.RegionTickSchedule;
 import io.mikaple.crythst.api.world.RegionTickSettings;
@@ -62,6 +64,9 @@ public final class RegionTickService {
 
     /** End-of-level hook; also usable directly from tests. */
     public static void tickLevel(ServerLevel level) {
+        if (!CrythstModules.isEnabled(CrythstModule.WORLD_RUNTIME)) {
+            return;
+        }
         Objects.requireNonNull(level, "level");
         final WorldRuntime runtime = WorldRuntime.get(level);
         final long now = level.getGameTime();

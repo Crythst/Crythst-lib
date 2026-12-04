@@ -1,5 +1,7 @@
 package io.mikaple.crythst.api.playerevent;
 
+import io.mikaple.crythst.api.module.CrythstModule;
+import io.mikaple.crythst.api.module.CrythstModules;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.junit.jupiter.api.AfterEach;
@@ -18,6 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PlayerEventBusTest {
     @BeforeEach
     void enableEvents() {
+        CrythstModules.install(CrythstModule.PLAYER_EVENTS, () -> { });
+        CrythstModules.initializeDefaults(false);
+        CrythstModules.enable(CrythstModule.PLAYER_EVENTS);
         PlayerEvents.setEnabled(true);
     }
 
@@ -25,6 +30,8 @@ class PlayerEventBusTest {
     void clear() {
         PlayerEvents.clear();
         PlayerEvents.setEnabled(false);
+        CrythstModules.disable(CrythstModule.PLAYER_EVENTS);
+        CrythstModules.resetForTests();
     }
 
     @Test
