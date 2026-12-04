@@ -161,7 +161,9 @@ public final class RegionTickService {
                 continue;
             }
             if (settings.randomTicks()) {
-                level.tickChunk(chunk, speed);
+                try (RegionTickHooks.Guard ignored = RegionTickHooks.forcedTick()) {
+                    level.tickChunk(chunk, speed);
+                }
                 ticked++;
             }
         }

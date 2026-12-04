@@ -168,6 +168,35 @@ public final class WorldRuntime {
         return tickControls.computeIfAbsent(name, ignored -> new RegionTickControl());
     }
 
+    /** Whether a block position belongs to an enabled frozen region. */
+    public boolean isFrozenAt(int x, int y, int z) {
+        for (WorldRegion region : regions()) {
+            if (!region.enabled()) {
+                continue;
+            }
+            final RegionTickControl control = tickControls.get(region.name());
+            if (control != null && control.frozen() && region.bounds().contains(x, y, z)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether a chunk column belongs to an enabled frozen region. */
+    public boolean isFrozenChunk(int chunkX, int chunkZ) {
+        for (WorldRegion region : regions()) {
+            if (!region.enabled()) {
+                continue;
+            }
+            final RegionTickControl control = tickControls.get(region.name());
+            if (control != null && control.frozen()
+                    && region.bounds().containsChunk(chunkX, chunkZ)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Explicitly ticks one region now, ignoring its automatic interval. */
     public RegionTickService.TickResult tickNow(String name) {
         final WorldRegion region = region(name).orElseThrow(
