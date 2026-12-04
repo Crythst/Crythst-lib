@@ -1,7 +1,9 @@
 package io.mikaple.crythst.integration.minecraft;
 
 import io.mikaple.crythst.Crythst;
+import io.mikaple.crythst.integration.minecraft.player.PlayerRenderFrame;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -71,8 +73,14 @@ public final class PlayerGravity {
     }
 
     /**
-     * Samples the player's current view direction and uses it as gravity
-     * "down".
+     * Samples the player's current rendered view direction and uses it as
+     * gravity "down".
+     *
+     * <p>The sample uses {@link #lookDirection(Player)}, so re-applying look
+     * gravity while a directional frame is already active samples what the
+     * gravity-rotated camera actually shows ({@code Q * vanillaLook}) rather
+     * than the raw vanilla yaw/pitch vector. With vanilla gravity this is
+     * exactly the plain look vector.</p>
      *
      * <p>The direction is captured once, at the moment this method is called;
      * it does not keep following the mouse. This is deliberate. A camera frame
@@ -88,8 +96,7 @@ public final class PlayerGravity {
      * rotates. The useful case is looking along a wall or the horizon.</p>
      */
     public static void setLook(Player player) {
-        final Vec3 look = player.getLookAngle();
-        final Vector3d direction = new Vector3d(look.x, look.y, look.z);
+        final Vector3d direction = lookDirection(player);
         if (direction.lengthSquared() < 1.0e-12) {
             direction.set(0.0, -1.0, 0.0);
         } else {
@@ -152,11 +159,11 @@ public final class PlayerGravity {
             return false;
         }
         final Vector3d direction = direction(player);
-        if (direction == null) {
+        if (direction == null || direction.lengthSquared() < 1.0e-12) {
             return false;
         }
         // 1e-8 squared distance ~= 1e-4 rad from straight down.
-        return direction.distanceSquared(0.0, -1.0, 0.0) > 1.0e-8;
+        return !isVanillaDown(direction);
     }
 
     /**
@@ -231,15 +238,140 @@ public final class PlayerGravity {
      * <p>This is the direction that matches what the gravity-rotated camera
      * shows, and therefore the vector interaction raycasts should use when
      * directional gravity is active. Returns the plain vanilla look vector
-     * (a fresh copy) when no directional gravity applies.</p>
+     * (a fresh, normalized copy) when no directional gravity applies.</p>
      */
     public static Vector3d lookDirection(Player player) {
         final Vec3 look = player.getLookAngle();
-        final Vector3d result = new Vector3d(look.x, look.y, look.z);
-        if (!hasDirectionalGravity(player)) {
-            return result;
+        return lookDirection(new Vector3d(look.x, look.y, look.z), direction(player));
+    }
+
+    /**
+     * Partial-tick form of {@link #lookDirection(Player)}.
+     *
+     * <p>{@link Entity#getViewVector(float)} interpolates the player's rotation
+     * just like the renderer does. Rotating that vector by {@code Q} gives the
+     * exact direction the gravity-rotated camera shows for the current frame,
+     * which is what client picking and interaction rays need. When no
+     * directional gravity applies the plain vanilla view vector is returned
+     * (normalized) and no rotation is applied.</p>
+     */
+    public static Vector3d lookDirection(Player player, float partialTicks) {
+        final Vec3 look = player.getViewVector(partialTicks);
+        return lookDirection(new Vector3d(look.x, look.y, look.z), direction(player));
+    }
+
+    /**
+     * The player's head look vector rotated into the gravity frame.
+     *
+     * <p>Attack-range components use {@link Entity#getHeadLookAngle()}, which
+     * can differ from the camera view vector while the head is turning. Keep
+     * that distinction but apply the same gravity frame.</p>
+     */
+    public static Vector3d headLookDirection(Player player) {
+        final Vec3 look = player.getHeadLookAngle();
+        return lookDirection(new Vector3d(look.x, look.y, look.z), direction(player));
+    }
+
+    /**
+     * The eye position raycasts should start from, in the gravity frame.
+     *
+     * <p>Vanilla uses {@code feet + (0, eyeHeight, 0)} in world-up space. Under
+     * directional gravity the rendered camera uses
+     * {@code feet + Q * (0, eyeHeight, 0)}, so interaction rays must use the
+     * same anchor or a sideways-gravity player picks from a point offset from
+     * the crosshair. This overload uses the current server tick.</p>
+     */
+    public static Vec3 eyePosition(Player player) {
+        return eyePosition((Entity) player, 1.0F);
+    }
+
+    /**
+     * Partial-tick eye position in the gravity frame.
+     *
+     * <p>Non-player entities and players without directional gravity return
+     * {@link Entity#getEyePosition(float)} unchanged, so vanilla behaviour is
+     * bit-for-bit preserved and {@code Q} is never applied twice.</p>
+     */
+    public static Vec3 eyePosition(Entity entity, float partialTicks) {
+        if (entity == null) {
+            return Vec3.ZERO;
         }
-        return viewRotation(player).transform(result);
+        if (!(entity instanceof Player player) || !hasDirectionalGravity(player)) {
+            return entity.getEyePosition(partialTicks);
+        }
+        final Quaterniond rotation = viewRotation(player);
+        final Vec3 feet = entity.getPosition(partialTicks);
+        final Vector3d eye = PlayerRenderFrame.eye(
+                new Vector3d(feet.x, feet.y, feet.z),
+                rotation,
+                entity.getEyeHeight());
+        return new Vec3(eye.x, eye.y, eye.z);
+    }
+
+    /**
+     * Partial-tick view vector in the gravity frame.
+     *
+     * <p>This is the direct replacement for
+     * {@link Entity#getViewVector(float)} in client picking code. No rotation
+     * is applied for other entities or for vanilla gravity.</p>
+     */
+    public static Vec3 viewVector(Entity entity, float partialTicks) {
+        if (entity == null) {
+            return Vec3.ZERO;
+        }
+        if (!(entity instanceof Player player) || !hasDirectionalGravity(player)) {
+            return entity.getViewVector(partialTicks);
+        }
+        final Vector3d look = lookDirection(player, partialTicks);
+        return new Vec3(look.x, look.y, look.z);
+    }
+
+    /**
+     * Head look vector in the gravity frame, matching
+     * {@link Entity#getHeadLookAngle()} for non-gravity callers.
+     */
+    public static Vec3 headLookVector(Entity entity) {
+        if (entity == null) {
+            return Vec3.ZERO;
+        }
+        if (!(entity instanceof Player player) || !hasDirectionalGravity(player)) {
+            return entity.getHeadLookAngle();
+        }
+        final Vector3d look = headLookDirection(player);
+        return new Vec3(look.x, look.y, look.z);
+    }
+
+    /**
+     * Pure form of {@link #lookDirection(Player)}: rotates a vanilla view
+     * vector into the gravity frame defined by a downward direction.
+     *
+     * <p>The returned vector has unit length (provided {@code vanillaLook} is
+     * non-zero). It equals {@code Q * vanillaLook}, where {@code Q} maps world
+     * up onto {@code -downDirection}; this is the same {@code Q} the camera and
+     * avatar use. A {@code null}, zero or vanilla-down {@code downDirection}
+     * returns the normalized vanilla look unchanged, matching
+     * {@link #hasDirectionalGravity(Player)}.</p>
+     *
+     * @param vanillaLook  view vector in the world-up frame
+     * @param downDirection gravity "down", need not be normalized
+     */
+    public static Vector3d lookDirection(Vector3dc vanillaLook, Vector3dc downDirection) {
+        if (vanillaLook == null || vanillaLook.lengthSquared() < 1.0e-20) {
+            return new Vector3d();
+        }
+        final Vector3d look = new Vector3d(vanillaLook).normalize();
+        if (downDirection == null || downDirection.lengthSquared() < 1.0e-20) {
+            return look;
+        }
+        final Vector3d down = new Vector3d(downDirection).normalize();
+        if (isVanillaDown(down)) {
+            return look;
+        }
+        return rotationForUp(new Vector3d(down).negate()).transform(look);
+    }
+
+    private static boolean isVanillaDown(Vector3dc unitDown) {
+        return unitDown.distanceSquared(0.0, -1.0, 0.0) <= 1.0e-8;
     }
 
     /**

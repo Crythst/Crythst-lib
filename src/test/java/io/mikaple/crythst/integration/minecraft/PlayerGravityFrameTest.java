@@ -70,6 +70,51 @@ class PlayerGravityFrameTest {
     }
 
     @Test
+    void pureLookDirectionIsTheRenderedForwardAndStaysUnit() {
+        final Vector3d vanillaLook = new Vector3d(0.3, -0.4, 0.5).normalize();
+        final Vector3d[] downs = {
+                null,
+                new Vector3d(0.0, -1.0, 0.0),
+                new Vector3d(0.0, 0.0, -1.0),
+                new Vector3d(1.0, 0.0, 0.0),
+                new Vector3d(-0.3, 0.4, 0.8660254037844386).normalize()
+        };
+        for (Vector3d down : downs) {
+            final Vector3d actual = PlayerGravity.lookDirection(vanillaLook, down);
+            final Vector3d expected = down == null
+                    || new Vector3d(down).normalize().distanceSquared(0.0, -1.0, 0.0) <= 1.0e-8
+                    ? new Vector3d(vanillaLook)
+                    : PlayerGravity.rotationForUp(new Vector3d(down).normalize().negate())
+                            .transform(new Vector3d(vanillaLook));
+            assertVectorEquals(expected, actual, "look for down " + down);
+            assertEquals(1.0, actual.length(), EPS,
+                    "lookDirection must be normalized for down " + down);
+        }
+    }
+
+    @Test
+    void pureLookDirectionNormalizesInputsAndLeavesVanillaDownAlone() {
+        final Vector3d vanillaLook = new Vector3d(0.0, 4.0, 3.0);
+        final Vector3d expected = new Vector3d(vanillaLook).normalize();
+
+        assertVectorEquals(expected,
+                PlayerGravity.lookDirection(vanillaLook, null),
+                "no gravity must preserve the normalized vanilla look");
+        assertVectorEquals(expected,
+                PlayerGravity.lookDirection(vanillaLook, new Vector3d(0.0, -5.0, 0.0)),
+                "vanilla down must not rotate the look");
+    }
+
+    @Test
+    void pureLookDirectionMapsWorldUpOntoGravityUp() {
+        final Vector3d down = new Vector3d(1.0, 0.0, 0.0);
+        final Vector3d worldUp = new Vector3d(0.0, 1.0, 0.0);
+        assertVectorEquals(new Vector3d(-1.0, 0.0, 0.0),
+                PlayerGravity.lookDirection(worldUp, down),
+                "looking along world up must render along gravity up");
+    }
+
+    @Test
     void thirdPersonOffsetRotatesAsARigidVector() {
         final Vector3d up = new Vector3d(0.0, 0.0, -1.0);
         final Quaterniond q = PlayerGravity.rotationForUp(up);

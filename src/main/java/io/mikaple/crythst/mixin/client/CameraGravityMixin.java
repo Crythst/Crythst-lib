@@ -78,9 +78,18 @@ public abstract class CameraGravityMixin {
         final Camera camera = (Camera) (Object) this;
         final boolean mainCamera = camera == Minecraft.getInstance().gameRenderer.mainCamera();
         final Quaternionf gravity = crythst$gravityRotation();
+        // Compose from the camera's vanilla rotation, never from whatever the
+        // render state currently holds. Nested extraction therefore cannot
+        // stack Q on top of a previous gravity rotation.
+        final Quaternionf vanillaOrientation = new Quaternionf(
+                ((Camera) (Object) this).rotation());
         if (gravity == null) {
             if (mainCamera) {
-                PortalViewTransition.apply(state);
+                // Pass the authoritative vanilla target separately so applying
+                // the transition twice in one frame cannot blend the result
+                // into itself.
+                PortalViewTransition.apply(state, vanillaOrientation);
+                crythst$invalidateSectionsIfGravityChanged(crythst$IDENTITY_GRAVITY);
             }
             return;
         }
@@ -89,16 +98,23 @@ public abstract class CameraGravityMixin {
             return;
         }
 
-        // Compose from the camera's vanilla rotation, never from whatever the
-        // render state currently holds. Nested extraction therefore cannot
-        // stack Q on top of a previous gravity rotation.
-        final Quaternionf vanillaOrientation = new Quaternionf(
-                ((Camera) (Object) this).rotation());
-        state.orientation.set(new Quaternionf(gravity).mul(vanillaOrientation));
+        final Quaternionf target = new Quaternionf(gravity).mul(vanillaOrientation).normalize();
+        state.orientation.set(target);
         // Blend with the orientation that was actually on screen last frame.
         // This also covers gravity-frame changes (different up vectors) that
-        // vanilla yaw/pitch interpolation cannot express.
-        PortalViewTransition.apply(state);
+        // vanilla yaw/pitch interpolation cannot express. Detached/nested
+        // cameras still get the gravity composition above, but must never
+        // overwrite the transition state that belongs to the main camera.
+        if (mainCamera) {
+            PortalViewTransition.apply(state, target);
+            // Section visibility is keyed by camera position/fov and by
+            // vanilla xRot/yRot buckets, not by the gravity-composed view.
+            // A gravity change can therefore leave the old visible-section
+            // list in place (objects stay visible), or delay newly visible
+            // sections. Force one graph refresh when the frame actually
+            // changes by a visible amount.
+            crythst$invalidateSectionsIfGravityChanged(gravity);
+        }
 
         // Rebuild the camera position in the same feet frame as the avatar and
         // the collision OBB. Vanilla's camera position is
@@ -138,17 +154,66 @@ public abstract class CameraGravityMixin {
         state.viewRotationMatrix.rotation(conjugate);
 
         // Rebuild the culling frustum against the rotated view and position.
+        //
+        // Updating state.cullFrustum alone is not enough: LevelExtractor asks
+        // the live Camera for its cull frustum after extractRenderState, and
+        // SectionOcclusionGraph then uses that object to choose visible chunk
+        // sections. The camera's own frustum was built in Camera.update from
+        // the still-world-up pose, so leaving it alone culls sections as if the
+        // player had never changed gravity.
+        final Frustum frustum = new Frustum(state.viewRotationMatrix, state.projectionMatrix);
+        frustum.prepare(state.pos.x, state.pos.y, state.pos.z);
         if (state.cullFrustum != null) {
-            final Frustum frustum = new Frustum(state.viewRotationMatrix, state.projectionMatrix);
-            frustum.prepare(state.pos.x, state.pos.y, state.pos.z);
             state.cullFrustum.set(frustum);
         }
+        // Portal capture saves and restores this field around its nested
+        // extraction, so writing it here is safe and keeps the section graph,
+        // entities and structure renderers on the same gravity-rotated view.
+        ((PortalCameraAccessor) camera).crythst$setCullFrustum(frustum);
 
         crythst$logGravityCamera(gravity, forward, up, offset);
     }
 
     @Unique
     private static long crythst$lastGravityLogNanos;
+
+    @Unique
+    private static final Quaternionf crythst$IDENTITY_GRAVITY = new Quaternionf();
+    @Unique
+    private static final Quaternionf crythst$lastSectionGravity = new Quaternionf();
+    /** Dot product for a 2 degree orientation change (quaternion half-angle). */
+    @Unique
+    private static final float crythst$SECTION_GRAVITY_DOT =
+            (float) Math.cos(Math.toRadians(2.0) * 0.5);
+    @Unique
+    private static boolean crythst$hasSectionGravity;
+
+    /**
+     * The section graph only notices position/fov changes and coarse vanilla
+     * yaw/pitch buckets. Directional gravity rotates the actual view without
+     * touching either, so force a refresh when the gravity frame changes by
+     * enough to affect what can be on screen.
+     */
+    @Unique
+    private static void crythst$invalidateSectionsIfGravityChanged(Quaternionf gravity) {
+        if (!crythst$hasSectionGravity) {
+            crythst$lastSectionGravity.set(gravity);
+            crythst$hasSectionGravity = true;
+            return;
+        }
+        final float dot = Math.abs(crythst$lastSectionGravity.x * gravity.x
+                + crythst$lastSectionGravity.y * gravity.y
+                + crythst$lastSectionGravity.z * gravity.z
+                + crythst$lastSectionGravity.w * gravity.w);
+        if (dot >= crythst$SECTION_GRAVITY_DOT) {
+            return;
+        }
+        crythst$lastSectionGravity.set(gravity);
+        final Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.levelRenderer != null) {
+            minecraft.levelRenderer.sectionOcclusionGraph().invalidate();
+        }
+    }
 
     @Unique
     private static void crythst$logGravityCamera(Quaternionf gravity, Vector3f forward,

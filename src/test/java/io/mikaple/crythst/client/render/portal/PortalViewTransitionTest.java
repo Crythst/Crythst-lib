@@ -7,6 +7,7 @@ import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PortalViewTransitionTest {
 
@@ -52,5 +53,63 @@ class PortalViewTransitionTest {
         final Quaternionf expected = new Quaternionf().rotationY((float) Math.toRadians(15.0));
 
         assertEquals(1.0, Math.abs(middle.dot(expected)), 1.0e-4);
+    }
+
+    @Test
+    void slerpAcrossTheYawWrapTakesTheTwoDegreeArc() {
+        final Quaternionf from = new Quaternionf().rotationY((float) Math.toRadians(179.0));
+        final Quaternionf to = new Quaternionf().rotationY((float) Math.toRadians(-179.0));
+        final Quaternionf middle = PortalViewTransition.shortestSlerp(from, to, 0.5f);
+        final Quaternionf expected = new Quaternionf().rotationY((float) Math.toRadians(180.0));
+
+        assertEquals(1.0, Math.abs(middle.dot(expected)), 1.0e-4,
+                "179 -> -179 is a 2 degree turn across the yaw wrap, not 358 degrees");
+    }
+
+    @Test
+    void nearlyAntipodalQuaternionsStayOnTheShortArc() {
+        final Quaternionf from = new Quaternionf();
+        final float angle = (float) Math.toRadians(179.9);
+        final Quaternionf to = new Quaternionf().rotationY(angle);
+        final Quaternionf middle = PortalViewTransition.shortestSlerp(from, to, 0.5f);
+        final Quaternionf expected = new Quaternionf().rotationY(angle * 0.5f);
+
+        assertEquals(1.0, Math.abs(middle.dot(expected)), 1.0e-4);
+        assertUnit(middle);
+    }
+
+    @Test
+    void exactAntipodalQuaternionUsesTheDeterministicFallback() {
+        final Quaternionf from = new Quaternionf();
+        final Quaternionf to = new Quaternionf().rotationY((float) Math.PI);
+        final Quaternionf first = PortalViewTransition.shortestSlerp(from, to, 0.5f);
+        final Quaternionf second = PortalViewTransition.shortestSlerp(from, to, 0.5f);
+
+        assertEquals(first.x, second.x, 0.0f);
+        assertEquals(first.y, second.y, 0.0f);
+        assertEquals(first.z, second.z, 0.0f);
+        assertEquals(first.w, second.w, 0.0f);
+        assertUnit(first);
+        assertEquals(Math.toRadians(90.0), angleBetween(from, first), 1.0e-3);
+        assertEquals(Math.toRadians(90.0), angleBetween(first, to), 1.0e-3);
+    }
+
+    @Test
+    void nearestYawKeepsOldPoseOnTheSameTurn() {
+        assertEquals(190.0f, PortalViewTransition.nearestYaw(170.0f, -170.0f), 1.0e-4f);
+        assertEquals(-190.0f, PortalViewTransition.nearestYaw(-170.0f, 170.0f), 1.0e-4f);
+        assertEquals(-179.0f, PortalViewTransition.nearestYaw(-179.0f, 181.0f), 1.0e-4f);
+        assertEquals(180.5f, PortalViewTransition.nearestYaw(179.0f, -179.5f), 1.0e-4f);
+    }
+
+    private static void assertUnit(Quaternionf value) {
+        assertEquals(1.0f, value.lengthSquared(), 1.0e-5f);
+        assertTrue(Float.isFinite(value.x) && Float.isFinite(value.y)
+                && Float.isFinite(value.z) && Float.isFinite(value.w));
+    }
+
+    private static double angleBetween(Quaternionf first, Quaternionf second) {
+        final double dot = Math.min(1.0, Math.abs(first.dot(second)));
+        return 2.0 * Math.acos(dot);
     }
 }
