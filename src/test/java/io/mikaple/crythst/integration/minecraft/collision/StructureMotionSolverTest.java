@@ -1,5 +1,6 @@
 package io.mikaple.crythst.integration.minecraft.collision;
 
+import io.mikaple.crythst.integration.minecraft.entity.EntityStructureSolver;
 import io.mikaple.crythst.math.Aabb;
 import io.mikaple.crythst.math.Transform3d;
 import io.mikaple.crythst.physics.material.PhysicsMaterial;
@@ -619,4 +620,149 @@ class StructureMotionSolverTest {
         assertEquals(1.0, playerY, 0.02, "crouched platform support must not sink");
     }
 
+    /**
+     * Exact resting feet height for an AABB on a rotateZ-tilted top face.
+     *
+     * <p>The touching corner is {@code (maxX, minY)}. The face is the plane
+     * {@code localY = topLocalY}, so {@code -wx*sin + wy*cos = topLocalY} and
+     * therefore {@code wy = (topLocalY + wx*sin) / cos}.</p>
+     */
+    private static double restingMinY(double degrees, double maxX, double topLocalY) {
+        final double rad = Math.toRadians(degrees);
+        return (topLocalY + maxX * Math.sin(rad)) / Math.cos(rad);
+    }
+
+    private static Aabb restingBoxOnTilt(double degrees, double topLocalY) {
+        final double maxX = 1.6;
+        final double minY = restingMinY(degrees, maxX, topLocalY);
+        return entityBox(1.0, minY, 0.2, maxX, minY + 1.8, 0.8);
+    }
+
+    @Test
+    void staticTiltedPlatformNeverLiftsAStandingPlayer() {
+        // Nothing moves: only gravity acts. A tilted face normal carries a
+        // horizontal part, so pushing along it left residual overlap that each
+        // substep turned into extra travel. The push must clear the plane
+        // vertically: neither lifting the player nor letting it sink.
+        for (double degrees : new double[]{2.0, 5.0, 8.0, 12.0, 20.0, 30.0}) {
+            final StructureCollisionSource tilted = source(
+                    Transform3d.of(new Vector3d(),
+                            new Quaterniond().rotateZ(Math.toRadians(degrees))),
+                    List.of(box(0, 0, 0, 8, 1, 8)), 1.0);
+
+            final StructureMotionSolver.Result result = solve(
+                    restingBoxOnTilt(degrees, 1.0),
+                    new Vector3d(0.0, -0.08, 0.0), true, 0.6, tilted);
+
+            assertEquals(0.0, result.motion().y, 1.0e-6,
+                    "a static tilted platform must neither lift nor sink a standing "
+                            + "player at " + degrees + " deg: " + result.motion());
+            assertEquals(0.0, result.motion().x, 1.0e-6,
+                    "a floor contact must not shove the player sideways at "
+                            + degrees + " deg: " + result.motion());
+            assertTrue(result.support(), "the tilted top face must still support");
+        }
+    }
+
+    @Test
+    void staticTiltedPlatformDoesNotTurnWalkingIntoUpwardVelocity() {
+        // Walking uphill must only gain the real geometric climb. Projecting the
+        // velocity against a tilted floor normal used to add upward velocity on
+        // top of that, which read as a phantom bounce.
+        for (double degrees : new double[]{5.0, 12.0, 20.0}) {
+            final StructureCollisionSource tilted = source(
+                    Transform3d.of(new Vector3d(),
+                            new Quaterniond().rotateZ(Math.toRadians(degrees))),
+                    List.of(box(0, 0, 0, 8, 1, 8)), 1.0);
+            final Aabb resting = restingBoxOnTilt(degrees, 1.0);
+
+            for (double vx : new double[]{0.2, -0.2}) {
+                final Vector3d motion = new Vector3d(vx, -0.08, 0.0);
+                final StructureMotionSolver.Result result = solve(
+                        resting, motion, true, 0.6, tilted);
+
+                final Vector3d filtered = StructureMotionSolver.filterVelocity(
+                        motion, result.contacts());
+                assertEquals(0.0, filtered.y, 1.0e-9,
+                        "walking on a tilted floor must not create upward velocity at "
+                                + degrees + " deg, vx=" + vx + ": " + filtered);
+
+                // The allowed vertical travel is the genuine climb along the
+                // slope, never more.
+                final double climb = vx * Math.tan(Math.toRadians(degrees));
+                assertTrue(result.motion().y <= climb + 1.0e-3,
+                        "uphill travel must not exceed the geometric climb at "
+                                + degrees + " deg, vx=" + vx + ": " + result.motion());
+            }
+        }
+    }
+
+    @Test
+    void verticalOffsetClearsATiltedFloorUsingVerticalTravelOnly() {
+        // A 0.2 m overlap along a 12 deg normal needs 0.2 / cos(12 deg) of
+        // vertical travel; anything smaller leaves the box inside the plane.
+        final Vector3d normal = new Vector3d(-Math.sin(Math.toRadians(12.0)),
+                Math.cos(Math.toRadians(12.0)), 0.0);
+        final Vector3d offset = StructureMotionSolver.verticalOffset(normal, 0.2);
+
+        assertEquals(0.0, offset.x, EPS, "a floor exit must not move the entity sideways");
+        assertEquals(0.0, offset.z, EPS, "a floor exit must not move the entity sideways");
+        assertEquals(0.2 / Math.cos(Math.toRadians(12.0)), offset.y, 1.0e-9,
+                "vertical travel must clear the tilted plane exactly");
+    }
+
+    @Test
+    void verticalOffsetKeepsCeilingsPushingDown() {
+        final Vector3d normal = new Vector3d(0.0, -1.0, 0.0);
+        final Vector3d offset = StructureMotionSolver.verticalOffset(normal, 0.2);
+
+        assertEquals(-0.2, offset.y, 1.0e-9, "a ceiling exit must push down");
+        assertEquals(0.0, offset.x, EPS);
+        assertEquals(0.0, offset.z, EPS);
+    }
+
+    @Test
+    void verticalOffsetIsBoundedAndIgnoresNonPositiveDepth() {
+        // A degenerate normal must not divide by ~zero.
+        final Vector3d flat = new Vector3d(1.0, 0.0, 0.0);
+        final Vector3d offset = StructureMotionSolver.verticalOffset(flat, 1.0);
+        assertTrue(Math.abs(offset.y) <= 1.0 / EntityStructureSolver.MIN_SUPPORT_NORMAL_Y + EPS,
+                "the push must stay bounded for a non-support normal: " + offset);
+
+        assertEquals(0.0, StructureMotionSolver.verticalOffset(
+                new Vector3d(0.0, 1.0, 0.0), 0.0).y, EPS, "no overlap means no push");
+        assertEquals(0.0, StructureMotionSolver.verticalOffset(
+                new Vector3d(0.0, 1.0, 0.0), -0.1).y, EPS, "negative depth means no push");
+    }
+
+    @Test
+    void filterVelocityStillLetsAnEntitySlideAlongAWall() {
+        // Wall contacts keep the full projection: only floors and ceilings are
+        // restricted to the vertical axis.
+        final List<StructureMotionSolver.Contact> wall = List.of(
+                new StructureMotionSolver.Contact(1L, new Vector3d(1.0, 0.0, 0.0), 0.1));
+        final Vector3d filtered = StructureMotionSolver.filterVelocity(
+                new Vector3d(-0.3, -0.5, 0.2), wall);
+
+        assertEquals(0.0, filtered.x, EPS, "motion into the wall is removed");
+        assertEquals(-0.5, filtered.y, EPS, "tangential vertical motion is preserved");
+        assertEquals(0.2, filtered.z, EPS, "tangential horizontal motion is preserved");
+    }
+
+    @Test
+    void filterVelocityCancelsOnlyTheIntoComponentOfAFloor() {
+        final List<StructureMotionSolver.Contact> floor = List.of(
+                new StructureMotionSolver.Contact(1L, new Vector3d(0.0, 1.0, 0.0), 0.1));
+
+        final Vector3d falling = StructureMotionSolver.filterVelocity(
+                new Vector3d(0.3, -0.5, 0.2), floor);
+        assertEquals(0.0, falling.y, EPS, "downward motion into a floor is cancelled");
+        assertEquals(0.3, falling.x, EPS, "horizontal motion is untouched");
+        assertEquals(0.2, falling.z, EPS, "horizontal motion is untouched");
+
+        // A jump must survive: it points away from the floor.
+        final Vector3d jumping = StructureMotionSolver.filterVelocity(
+                new Vector3d(0.3, 0.42, 0.2), floor);
+        assertEquals(0.42, jumping.y, EPS, "upward motion away from a floor is preserved");
+    }
 }

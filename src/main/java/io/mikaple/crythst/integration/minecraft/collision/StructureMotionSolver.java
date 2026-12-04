@@ -250,7 +250,7 @@ public final class StructureMotionSolver {
                         // gains height for free, and standing still gains it from
                         // residual penetration. Scale the depth so the push
                         // clears the plane using vertical travel alone.
-                        offset = hit.offset();
+                        offset = verticalOffset(normal, hit.penetration());
                     } else {
                         // Separate along the horizontal projection of the normal.
                         // Scale the push so it still clears the original plane.
@@ -306,10 +306,59 @@ public final class StructureMotionSolver {
         return solve(new Input(box, new Vector3d(), 0.0, onGround, verticalSpeed, false), source);
     }
 
+    /**
+     * World-Y-only de-penetration for a floor or ceiling contact.
+     *
+     * <p>{@code EntityStructureSolver} returns an offset along the face normal,
+     * which is only vertical for an axis-aligned structure. On a tilted
+     * structure that normal has a horizontal part, and pushing along it turns
+     * the entity's horizontal motion into vertical displacement: walking uphill
+     * gains height without a jump, and any residual penetration becomes a
+     * per-tick lift. Vanilla floors are always vertical pushes, so this
+     * reproduces that.</p>
+     *
+     * <p>The depth is measured along the normal, so the vertical travel needed
+     * to clear the same plane is {@code depth / |normal.y|}. The factor is
+     * bounded by {@link #MIN_SUPPORT_NORMAL_Y}, which every floor/ceiling
+     * normal already satisfies, so the push can never blow up.</p>
+     *
+     * <p>Package-visible for the pure regression test.</p>
+     *
+     * @param normal       unit face normal, must point mostly up or down
+     * @param penetration  overlap measured along {@code normal}
+     * @return a translation with only a Y component
+     */
+    static Vector3d verticalOffset(Vector3dc normal, double penetration) {
+        if (normal == null || !(penetration > 0.0)) {
+            return new Vector3d();
+        }
+        final double vertical = Math.max(Math.abs(normal.y()),
+                EntityStructureSolver.MIN_SUPPORT_NORMAL_Y);
+        return new Vector3d(0.0, penetration / vertical * Math.signum(normal.y()), 0.0);
+    }
+
+    /**
+     * Removes the velocity component that points into every contact surface.
+     * Tangential motion is preserved, which is what lets an entity slide along
+     * a wall and jump away from a floor.
+     *
+     * <p>A floor or ceiling contact only cancels the vertical component, exactly
+     * like vanilla standing on a block. Projecting along the tilted face normal
+     * of a rotated structure would instead convert the entity's horizontal
+     * velocity into upward velocity, so walking uphill on a tilted platform
+     * would accelerate the entity upward for free.</p>
+     */
     public static Vector3d filterVelocity(Vector3dc velocity, List<Contact> contacts) {
         final Vector3d result = new Vector3d(velocity);
         for (Contact contact : contacts) {
             final Vector3dc normal = contact.normal();
+            if (Math.abs(normal.y()) > EntityStructureSolver.MIN_SUPPORT_NORMAL_Y) {
+                // Floor/ceiling: cancel only the component heading into it.
+                if (normal.y() > 0.0 ? result.y < 0.0 : result.y > 0.0) {
+                    result.y = 0.0;
+                }
+                continue;
+            }
             final double into = result.dot(normal);
             if (into < 0.0) {
                 result.fma(-into, normal);
