@@ -93,6 +93,7 @@ public final class StructureSignClient {
 
     private static final class StructureSignEditScreen extends SignEditScreen {
         private final StructureSignOpenPayload target;
+        private boolean updateSent;
 
         private StructureSignEditScreen(SignBlockEntity sign, SignTextSlot slot,
                                         boolean filtering, StructureSignOpenPayload target) {
@@ -102,12 +103,17 @@ public final class StructureSignClient {
 
         @Override
         public void removed() {
+            if (updateSent) {
+                return;
+            }
+            updateSent = true;
             sendUpdate(this.minecraft, this, target);
         }
     }
 
     private static final class StructureHangingSignEditScreen extends HangingSignEditScreen {
         private final StructureSignOpenPayload target;
+        private boolean updateSent;
 
         private StructureHangingSignEditScreen(SignBlockEntity sign, SignTextSlot slot,
                                                boolean filtering,
@@ -118,6 +124,10 @@ public final class StructureSignClient {
 
         @Override
         public void removed() {
+            if (updateSent) {
+                return;
+            }
+            updateSent = true;
             sendUpdate(this.minecraft, this, target);
         }
     }

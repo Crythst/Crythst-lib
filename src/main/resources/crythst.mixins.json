@@ -26,7 +26,8 @@
     "PlayerGravityMovementMixin",
     "MinecraftServerAccessor",
     "ServerLevelEntityManagerAccessor",
-    "ServerGamePacketListenerImplInvoker"
+    "ServerGamePacketListenerImplInvoker",
+    "ServerPlayerOpenSignMixin"
   ],
   "injectors": {
     "defaultRequire": 1
