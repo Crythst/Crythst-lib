@@ -13,7 +13,7 @@ import java.util.Objects;
  * {@code cells[i] == n} refers to {@code palette[n - 1]}. Palette entries are
  * Minecraft block-state registry ids ({@link net.minecraft.world.level.block.Block#getId}),
  * so client and server must use the same block registry. See
- * {@code docs/multiplayer-sync.md} for the compatibility caveat.</p>
+ * {@code Crythst-docs/06-multiplayer-data/multiplayer-sync.md} for the compatibility caveat.</p>
  *
  * @param bodyId       physics body id, unique within the level
  * @param pose         structure pose (not the centre-of-mass body pose)

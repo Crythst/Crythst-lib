@@ -4,9 +4,9 @@
 
 ## 下一步重点：沉浸式传送门（Immersive Portal）
 
-> 当前 `docs/immersive-portal.md` 描述的是**离屏纹理原型**，不是无缝实现。
+> 当前 `Crythst-docs/08-portals/immersive-portal.md` 描述的是**离屏纹理原型**，不是无缝实现。
 > 重构路线、架构决策、里程碑和验收标准见
-> [`docs/seamless-portal-replication.md`](docs/seamless-portal-replication.md)。
+> [`Crythst-docs/08-portals/seamless-portal-replication.md`](https://github.com/Crythst/Crythst-docs/blob/main/08-portals/seamless-portal-replication.md)。
 
 目标：做一套真正“可穿过去”的传送门，而不是简单地把玩家传送到另一个坐标。优先支持静态传送门，再扩展到物理结构上的移动传送门。
 
@@ -116,7 +116,7 @@
 - [x] 客户端碰撞使用本地姿态时间线/多人快照，服务端与客户端运行同一求解器
 - [x] 结构方块破坏/放置粒子与按世界坐标衰减的声音；破坏粒子按结构位姿精确发射，不再用 `BlockPos` 取整的 2001
 - [x] 结构方块实体渲染：原版 BER 重建/提交、箱子开盖动画、结构感知告示牌编辑
-- [~] 传送门渲染/传送重写进行中：按 `docs/seamless-portal-replication.md` 真 stencil/同 FBO、连续穿越
+- [~] 传送门渲染/传送重写进行中：按 `Crythst-docs/08-portals/seamless-portal-replication.md` 真 stencil/同 FBO、连续穿越
 - [x] 传送门捕获改用有界 section 选择，修复退化相机导致的渲染线程卡死
 - [x] 渲染姿态改为时间戳插值，单人与网络结构均按帧平滑
 - [x] 传送门目标场景按传送门相机重新提取，直接渲染进离屏纹理；不再切换 multi-draw 缓冲

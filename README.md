@@ -12,6 +12,8 @@
 
 > 功能模组可以把 Crythst 作为底层依赖，只取需要的模块；也可以同时使用物理结构、渲染、交互和同步，构建“会移动/会倒塌/可交互的方块世界”。
 >
+> 完整文档已迁移到 **[Crythst-docs](https://github.com/Crythst/Crythst-docs)**，按“从导入到进阶”的顺序组织；本 README 只保留项目入口、快速开始和模块概览。
+>
 > 代码谱系上，Crythst 位于 **Sable（上游）→ sable-port（中游）→ Crythst（下游）** 这条链的末端；它不是前两者的 fork，也不把它们的代码作为依赖。详见 [上中下游关系](#上中下游关系)。
 
 ## 30 秒了解 Crythst
@@ -41,9 +43,9 @@ Crythst 不提供：
 
 1. 先看下面的 [快速开始](#快速开始)，把库跑起来；
 2. 读 [上中下游关系](#上中下游关系)，明确上游 Sable / 中游 sable-port / 下游 Crythst 的边界与许可证；
-3. 读 [docs/architecture.md](docs/architecture.md) 了解服务端/客户端、物理世界和渲染的分层；
-4. 做功能模组时看 [docs/api.md](docs/api.md) 和 [docs/api-cookbook.md](docs/api-cookbook.md)；
-5. 做移动结构玩法时看 [docs/player-structure-interaction.md](docs/player-structure-interaction.md)、[docs/entity-physics-collision.md](docs/entity-physics-collision.md) 和 [docs/void-level-ticking.md](docs/void-level-ticking.md)；
+3. 读 [architecture.md](https://github.com/Crythst/Crythst-docs/blob/main/09-advanced/architecture.md) 了解服务端/客户端、物理世界和渲染的分层；
+4. 做功能模组时看 [api.md](https://github.com/Crythst/Crythst-docs/blob/main/09-advanced/api.md) 和 [api-cookbook.md](https://github.com/Crythst/Crythst-docs/blob/main/09-advanced/api-cookbook.md)；
+5. 做移动结构玩法时看 [player-structure-interaction.md](https://github.com/Crythst/Crythst-docs/blob/main/05-interaction/player-structure-interaction.md)、[entity-physics-collision.md](https://github.com/Crythst/Crythst-docs/blob/main/03-physics/entity-physics-collision.md) 和 [void-level-ticking.md](https://github.com/Crythst/Crythst-docs/blob/main/04-world-logic/void-level-ticking.md)；
 6. 评估 Sable / Create Aeronautics 兼容性时看 [API_GAP_ANALYSIS.md](API_GAP_ANALYSIS.md)。
 
 ## 关键概念
@@ -71,7 +73,7 @@ Crythst 位于 **Sable → sable-port → Crythst** 的生态下游，但它不�
 
 - **同一作者 ≠ 同一许可证**：sable-port 中来自 Sable 上游的衍生内容仍受 PolyForm Shield 约束，不能因为作者相同就整体改为 MIT。
 - **Crythst 的 MIT 只覆盖 Crythst 原创代码**；不提供 `dev.ryanhcode.sable.*` 兼容包。
-- 当前审计未发现复制 Sable/sable-port 的整文件、大段连续代码、注释或资源；少量通用代码模式和 API/类布局对齐见 `docs/license-audit-2026-11-22.md`。
+- 当前审计未发现复制 Sable/sable-port 的整文件、大段连续代码、注释或资源；少量通用代码模式和 API/类布局对齐见 `Crythst-docs/10-license/license-audit-2026-11-22.md`。
 - 未来若引入前两者的代码，必须按 PolyForm Shield 处理或重写。
 - sable-port 的 git 历史起点是导入的 `2.0.3-fabric.26.3-port`，不是从 `ryanhcode/sable` 直接 fork；这里的“下游”不代表 git 合并或代码依赖。
 
@@ -207,10 +209,10 @@ Crythst 位于 **Sable → sable-port → Crythst** 的生态下游，但它不�
 ### 启动器与调试渲染
 
 - **FCL / PojavLauncher**：这些启动器通常会把原生库放在自己的目录。Crythst 会先尝试解压 jar 内的 Android ABI 版本；如果 Android 的应用私有目录不允许 `dlopen`，再回退到启动器的 `System.loadLibrary`。仍失败时请使用 `nativePath` 或 `nativeDir`。
-- **客户端调试渲染**：`crythst:physics*` 调试层目前只在**单人游戏（集成服务器）**中工作。客户端通过 `ClientPhysicsView` 读取同一进程内服务端发布的只读快照，再由 `CrythstPhysicsDebugRenderer` 绘制；条目在 **F3+F6 → Debug Renderers** 中按层启用，默认全部关闭。多人服务器没有本地物理世界，因此这些调试层不会显示（结构本身的渲染、选择和碰撞仍使用网络快照）。详见 [docs/debug-rendering.md](docs/debug-rendering.md)。
-- 桌面端 jar 同时带有多套原生库，体积较大；裁剪方式见 [docs/platforms.md](docs/platforms.md)。
+- **客户端调试渲染**：`crythst:physics*` 调试层目前只在**单人游戏（集成服务器）**中工作。客户端通过 `ClientPhysicsView` 读取同一进程内服务端发布的只读快照，再由 `CrythstPhysicsDebugRenderer` 绘制；条目在 **F3+F6 → Debug Renderers** 中按层启用，默认全部关闭。多人服务器没有本地物理世界，因此这些调试层不会显示（结构本身的渲染、选择和碰撞仍使用网络快照）。详见 [debug-rendering.md](https://github.com/Crythst/Crythst-docs/blob/main/07-rendering-textures/debug-rendering.md)。
+- 桌面端 jar 同时带有多套原生库，体积较大；裁剪方式见 [platforms.md](https://github.com/Crythst/Crythst-docs/blob/main/00-import/platforms.md)。
 
-更详细的平台选择逻辑、ABI 说明和 `SpRelease` → `DpRelease` 切换方法见 [docs/platforms.md](docs/platforms.md)。
+更详细的平台选择逻辑、ABI 说明和 `SpRelease` → `DpRelease` 切换方法见 [platforms.md](https://github.com/Crythst/Crythst-docs/blob/main/00-import/platforms.md)。
 
 ---
 
@@ -237,7 +239,7 @@ PhysicsPipeline physics = CrythstApi.physics(serverLevel);
 physics.applyImpulseAtPoint(bodyId, worldPoint, new Vector3d(0.0, 800.0, 0.0));
 ```
 
-完整签名、单位、线程约束、钩子优先级、组装/actor/force 语义和当前缺口见 [docs/api.md](docs/api.md)，常见配方见 [docs/api-cookbook.md](docs/api-cookbook.md)。多人客户端容器返回只读 `ClientStructureSnapshot`，不是 `PhysicsStructure`；组装是世界空间操作，不是 plot/sub-level 组装。公开 API 不提供 `dev.ryanhcode.sable.*` 兼容包；Create Aeronautics 差距分析见 [API_GAP_ANALYSIS.md](API_GAP_ANALYSIS.md)。
+完整签名、单位、线程约束、钩子优先级、组装/actor/force 语义和当前缺口见 [api.md](https://github.com/Crythst/Crythst-docs/blob/main/09-advanced/api.md)，常见配方见 [api-cookbook.md](https://github.com/Crythst/Crythst-docs/blob/main/09-advanced/api-cookbook.md)。多人客户端容器返回只读 `ClientStructureSnapshot`，不是 `PhysicsStructure`；组装是世界空间操作，不是 plot/sub-level 组装。公开 API 不提供 `dev.ryanhcode.sable.*` 兼容包；Create Aeronautics 差距分析见 [API_GAP_ANALYSIS.md](API_GAP_ANALYSIS.md)。
 
 ## 快速开始
 
@@ -387,7 +389,7 @@ PlayerGravity.reset(player);                                  // 恢复原版向
 - 方块编辑会使对应 section 失效并在下一轮重建；
 - 静态地形刚体带 `TerrainBody` 标记，调试渲染不会把它们画成普通刚体。
 
-实现细节和当前限制以 [docs/terrain-collision.md](docs/terrain-collision.md) 为准。
+实现细节和当前限制以 [terrain-collision.md](https://github.com/Crythst/Crythst-docs/blob/main/03-physics/terrain-collision.md) 为准。
 
 ### 5. 方块形式快速测试
 
@@ -519,14 +521,14 @@ PhysicsStructure structure = physics.createStructure(
 | `io.mikaple.crythst.client.textures.runtime` | 运行时实体纹理（无资源重载） | `RuntimeTextureCache`, `EntityGrayscaleTextures` |
 | `io.mikaple.crythst.util` | 参数校验与计时代码 | `Validate`, `StepProfiler` |
 
-更详细的模块依赖方向、线程模型、固定步长、原点重定位、贪心合并、SAT、结构生命周期和调试渲染路径见 [docs/architecture.md](docs/architecture.md)。
-常用任务的完整配方见 [docs/api-cookbook.md](docs/api-cookbook.md)。
+更详细的模块依赖方向、线程模型、固定步长、原点重定位、贪心合并、SAT、结构生命周期和调试渲染路径见 [architecture.md](https://github.com/Crythst/Crythst-docs/blob/main/09-advanced/architecture.md)。
+常用任务的完整配方见 [api-cookbook.md](https://github.com/Crythst/Crythst-docs/blob/main/09-advanced/api-cookbook.md)。
 
 特殊渲染与纹理：
 
-- [docs/item-special-rendering.md](docs/item-special-rendering.md)
-- [docs/block-special-rendering.md](docs/block-special-rendering.md)
-- [docs/grayscale-colorization.md](docs/grayscale-colorization.md)
+- [item-special-rendering.md](https://github.com/Crythst/Crythst-docs/blob/main/07-rendering-textures/item-special-rendering.md)
+- [block-special-rendering.md](https://github.com/Crythst/Crythst-docs/blob/main/07-rendering-textures/block-special-rendering.md)
+- [grayscale-colorization.md](https://github.com/Crythst/Crythst-docs/blob/main/07-rendering-textures/grayscale-colorization.md)
 
 ---
 
@@ -592,7 +594,7 @@ PhysicsStructure structure = physics.createStructure(
 
 Crythst 以 **MIT License** 发布，版权归 mikaple 所有，完整文本见 [LICENSE](LICENSE)。
 
-来源关系见 [上中下游关系](#上中下游关系)。当前审计未发现复制 Sable/sable-port 的源文件、注释或资源；存在少量通用代码模式，以及有意对齐的 API 名称/包结构/类布局/术语，详见 `docs/license-audit-2026-11-22.md`。Sable/sable-port 使用 PolyForm Shield 1.0.0；sable-port 与 Crythst 同一作者，但这不会重新授权 sable-port 中来自 Sable 上游的衍生内容；未来若引入其代码，必须按 PolyForm Shield 处理或重写。
+来源关系见 [上中下游关系](#上中下游关系)。当前审计未发现复制 Sable/sable-port 的源文件、注释或资源；存在少量通用代码模式，以及有意对齐的 API 名称/包结构/类布局/术语，详见 `Crythst-docs/10-license/license-audit-2026-11-22.md`。Sable/sable-port 使用 PolyForm Shield 1.0.0；sable-port 与 Crythst 同一作者，但这不会重新授权 sable-port 中来自 Sable 上游的衍生内容；未来若引入其代码，必须按 PolyForm Shield 处理或重写。
 
 第三方组件：libbulletjme（BSD 3-Clause）、Fabric（Apache 2.0）、Minecraft（Mojang，测试素材已从发布 jar 排除）、JOML（MIT）、EnderTech（由同一版权人重新以 MIT 授权）、Create-Fly（仅 compileOnly）、Sable/sable-port（参考项目，不是依赖）。详见 [NOTICE](NOTICE) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
@@ -634,44 +636,44 @@ Crythst 以 **MIT License** 发布，版权归 mikaple 所有，完整文本见 
 
 **架构与玩法**
 
-- [架构说明](docs/architecture.md)
-- [结构选择与瞄准](docs/selection-targeting.md)
-- [结构方块轮廓](docs/structure-outline.md)
-- [玩家 ↔ 结构交互](docs/player-structure-interaction.md)
-- [实体 ↔ 结构碰撞](docs/entity-physics-collision.md)
-- [实体停留在结构上](docs/entity-structure-riding.md)
-- [辅助空世界实体投影](docs/structure-entity-projection.md)
-- [辅助空世界方块逻辑](docs/structure-world-logic.md)
-- [结构分裂](docs/structure-splitting.md)
-- [玩家 OBB 碰撞（非默认重力）](docs/player-obb-collision.md)
-- [玩家重力与相机](docs/player-gravity-camera.md)
-- [物理计时与渲染插值](docs/physics-timing.md)
-- [地形碰撞](docs/terrain-collision.md)
-- [浮力](docs/buoyancy.md)
-- [方块质量](docs/block-mass.md)
-- [沉浸式传送门](docs/immersive-portal.md)
-- [无缝传送门复刻路线指南](docs/seamless-portal-replication.md)
-- [Create 兼容](docs/create-compatibility.md)
+- [架构说明](https://github.com/Crythst/Crythst-docs/blob/main/09-advanced/architecture.md)
+- [结构选择与瞄准](https://github.com/Crythst/Crythst-docs/blob/main/05-interaction/selection-targeting.md)
+- [结构方块轮廓](https://github.com/Crythst/Crythst-docs/blob/main/05-interaction/structure-outline.md)
+- [玩家 ↔ 结构交互](https://github.com/Crythst/Crythst-docs/blob/main/05-interaction/player-structure-interaction.md)
+- [实体 ↔ 结构碰撞](https://github.com/Crythst/Crythst-docs/blob/main/03-physics/entity-physics-collision.md)
+- [实体停留在结构上](https://github.com/Crythst/Crythst-docs/blob/main/03-physics/entity-structure-riding.md)
+- [辅助空世界实体投影](https://github.com/Crythst/Crythst-docs/blob/main/04-world-logic/structure-entity-projection.md)
+- [辅助空世界方块逻辑](https://github.com/Crythst/Crythst-docs/blob/main/04-world-logic/structure-world-logic.md)
+- [结构分裂](https://github.com/Crythst/Crythst-docs/blob/main/04-world-logic/structure-splitting.md)
+- [玩家 OBB 碰撞（非默认重力）](https://github.com/Crythst/Crythst-docs/blob/main/03-physics/player-obb-collision.md)
+- [玩家重力与相机](https://github.com/Crythst/Crythst-docs/blob/main/03-physics/player-gravity-camera.md)
+- [物理计时与渲染插值](https://github.com/Crythst/Crythst-docs/blob/main/01-basics/physics-timing.md)
+- [地形碰撞](https://github.com/Crythst/Crythst-docs/blob/main/03-physics/terrain-collision.md)
+- [浮力](https://github.com/Crythst/Crythst-docs/blob/main/03-physics/buoyancy.md)
+- [方块质量](https://github.com/Crythst/Crythst-docs/blob/main/01-basics/block-mass.md)
+- [沉浸式传送门](https://github.com/Crythst/Crythst-docs/blob/main/08-portals/immersive-portal.md)
+- [无缝传送门复刻路线指南](https://github.com/Crythst/Crythst-docs/blob/main/08-portals/seamless-portal-replication.md)
+- [Create 兼容](https://github.com/Crythst/Crythst-docs/blob/main/09-advanced/create-compatibility.md)
 
 **渲染、调试与资源**
 
-- [调试渲染（F3+F6）](docs/debug-rendering.md)
-- [真实结构渲染（逐方块）](docs/real-structure-rendering.md)
-- [批量结构渲染](docs/batched-structure-rendering.md)
-- [方块特殊渲染](docs/block-special-rendering.md)
-- [物品特殊渲染](docs/item-special-rendering.md)
-- [灰度图着色](docs/grayscale-colorization.md)
-- [灰度图公式](docs/grayscale-formulas.md)
-- [灰度素材](docs/grayscale-assets.md)
-- [运行时实体纹理](docs/runtime-entity-textures.md)
+- [调试渲染（F3+F6）](https://github.com/Crythst/Crythst-docs/blob/main/07-rendering-textures/debug-rendering.md)
+- [真实结构渲染（逐方块）](https://github.com/Crythst/Crythst-docs/blob/main/02-structures/real-structure-rendering.md)
+- [批量结构渲染](https://github.com/Crythst/Crythst-docs/blob/main/02-structures/batched-structure-rendering.md)
+- [方块特殊渲染](https://github.com/Crythst/Crythst-docs/blob/main/07-rendering-textures/block-special-rendering.md)
+- [物品特殊渲染](https://github.com/Crythst/Crythst-docs/blob/main/07-rendering-textures/item-special-rendering.md)
+- [灰度图着色](https://github.com/Crythst/Crythst-docs/blob/main/07-rendering-textures/grayscale-colorization.md)
+- [灰度图公式](https://github.com/Crythst/Crythst-docs/blob/main/07-rendering-textures/grayscale-formulas.md)
+- [灰度素材](https://github.com/Crythst/Crythst-docs/blob/main/07-rendering-textures/grayscale-assets.md)
+- [运行时实体纹理](https://github.com/Crythst/Crythst-docs/blob/main/07-rendering-textures/runtime-entity-textures.md)
 
 **数据、网络与平台**
 
-- [结构持久化](docs/structure-persistence.md)
-- [多人同步](docs/multiplayer-sync.md)
-- [平台与原生库](docs/platforms.md)
-- [公开 API（native v2）](docs/api.md)
-- [API 配方](docs/api-cookbook.md)
+- [结构持久化](https://github.com/Crythst/Crythst-docs/blob/main/01-basics/structure-persistence.md)
+- [多人同步](https://github.com/Crythst/Crythst-docs/blob/main/06-multiplayer-data/multiplayer-sync.md)
+- [平台与原生库](https://github.com/Crythst/Crythst-docs/blob/main/00-import/platforms.md)
+- [公开 API（native v2）](https://github.com/Crythst/Crythst-docs/blob/main/09-advanced/api.md)
+- [API 配方](https://github.com/Crythst/Crythst-docs/blob/main/09-advanced/api-cookbook.md)
 - [Create Aeronautics API 差距分析](API_GAP_ANALYSIS.md)
 - [第三方声明](THIRD_PARTY_NOTICES.md)
 - [设计声明](NOTICE)

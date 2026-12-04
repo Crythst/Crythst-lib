@@ -49,7 +49,7 @@ import java.util.stream.Stream;
  * {@code Level} subclass. It covers block/fluid/block-entity queries, block
  * writes for authoritative server views, exact collision shapes and world-space
  * projection. A full {@code Level} facade (chunks, lighting, entities, tick
- * lists) is a later step; see {@code docs/structure-level-view-design.md}.</p>
+ * lists) is a later step; see {@code Crythst-docs/09-advanced/structure-level-view-design.md}.</p>
  *
  * <h2>Lifecycle</h2>
  *

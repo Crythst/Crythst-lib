@@ -24,7 +24,7 @@ import java.util.UUID;
  *
  * <p>Block entity coordinates are structure-local voxels, not world positions.
  * They are kept as opaque NBT because a restored structure is not inserted back
- * into the Minecraft block grid; see {@code docs/structure-persistence.md}.</p>
+ * into the Minecraft block grid; see {@code Crythst-docs/01-basics/structure-persistence.md}.</p>
  */
 public record SavedStructure(
         UUID id,

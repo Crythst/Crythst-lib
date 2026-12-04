@@ -47,7 +47,7 @@ README section “上中下游关系”.
   began from an imported 2.0.3-fabric.26.3-port, not a direct fork of Sable.
   The audit found no copied source files; limited generic patterns and
   API/class-layout/term alignment are documented in
-  `docs/license-audit-2026-11-22.md`.
+  `https://github.com/Crythst/Crythst-docs/blob/main/10-license/license-audit-2026-11-22.md`.
 
 ## Summary
 

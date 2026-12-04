@@ -53,7 +53,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *     when a link crosses dimensions (their worlds are per-dimension).</li>
  * </ul>
  *
- * <p>See {@code docs/immersive-portal.md} for the remaining limitations.</p>
+ * <p>See {@code Crythst-docs/08-portals/immersive-portal.md} for the remaining limitations.</p>
  */
 public final class PortalTeleporter {
     /** Half-thickness of the trigger slab used by physics bodies, in blocks. */

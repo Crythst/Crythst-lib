@@ -213,7 +213,7 @@ class GrayscaleAssetsTest {
 
     @Test
     void documentedColorEndpointsMatchTheColorizer() {
-        // This mirrors docs/grayscale-assets.md. Each row is the RGB output for
+        // This mirrors Crythst-docs/07-rendering-textures/grayscale-assets.md. Each row is the RGB output for
         // one mask value h, for the three colours used by the test assets.
         assertColor(CYAN, 0, 0, 0, 0);
         assertColor(CYAN, 64, 0, 128, 128);

@@ -23,7 +23,7 @@ package io.mikaple.crythst.client.textures;
  * pixel. In the outline pass, fully transparent pixels are returned unchanged.</p>
  *
  * <p>This package deliberately has no Minecraft dependency so the maths can be
- * tested with plain JUnit. See {@code docs/grayscale-colorization.md}.</p>
+ * tested with plain JUnit. See {@code Crythst-docs/07-rendering-textures/grayscale-colorization.md}.</p>
  */
 public final class GrayscaleColorizer {
 

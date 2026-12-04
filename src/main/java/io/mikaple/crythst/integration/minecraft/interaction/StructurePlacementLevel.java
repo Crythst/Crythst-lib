@@ -45,7 +45,7 @@ import java.util.List;
  * state resolution ({@code Block#getStateForPlacement}) still receives the real
  * {@code Level} through {@link net.minecraft.world.item.context.BlockPlaceContext};
  * validation and {@link BlockState#canSurvive(LevelReader, BlockPos)} use this
- * view. See {@code docs/player-structure-interaction.md} for that limitation.</p>
+ * view. See {@code Crythst-docs/05-interaction/player-structure-interaction.md} for that limitation.</p>
  */
 final class StructurePlacementLevel implements LevelReader {
     @FunctionalInterface

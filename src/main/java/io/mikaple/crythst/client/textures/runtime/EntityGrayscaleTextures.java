@@ -26,7 +26,7 @@ import java.util.concurrent.CompletableFuture;
  * thread. {@link #textureForAsync} submits work from other threads. Clearing is
  * exposed through {@link #clear()} and {@link #releaseAll()}.</p>
  *
- * <p>See {@code docs/runtime-entity-textures.md} for the diamond-armor
+ * <p>See {@code Crythst-docs/07-rendering-textures/runtime-entity-textures.md} for the diamond-armor
  * integration point and for an opt-in example mixin.</p>
  */
 public final class EntityGrayscaleTextures {

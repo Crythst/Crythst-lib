@@ -11,7 +11,7 @@ Date: 2026-11-22
 > are unchanged: Create Aeronautics' `SubLevel`-as-a-`Level`/plot model, Sable
 > binary shims, full 6-DOF constraints, constraint persistence, block-entity
 > render dispatch and render-region compatibility. See
-> [`docs/api.md`](docs/api.md) for the current API and this file for the
+> [`Crythst-docs/09-advanced/api.md`](https://github.com/Crythst/Crythst-docs/blob/main/09-advanced/api.md) for the current API and this file for the
 > remaining gap matrix.
 
 Scope: analysis of `~/IdeaProjects/create-aeronautics-fabric` (Create Aeronautics,
