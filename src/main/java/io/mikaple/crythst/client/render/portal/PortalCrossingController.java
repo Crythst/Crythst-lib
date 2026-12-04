@@ -9,9 +9,12 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.PositionMoveRotation;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
 import java.util.HashMap;
@@ -36,13 +39,26 @@ import java.util.UUID;
 public final class PortalCrossingController {
     /** Matches the server teleporter so both sides suppress an immediate return. */
     public static final int COOLDOWN_TICKS = 10;
+    /** How long a cross-dimension crossing waits for the server level change. */
+    private static final int CROSS_DIMENSION_TIMEOUT_TICKS = 20;
 
     private static final Map<UUID, Integer> READY_TICK = new HashMap<>();
     private static Prediction prediction;
+    private static PendingDimension pendingDimension;
     private static boolean registered;
 
     private record Prediction(LocalPlayer player, int tick, PortalTransform transform,
                               boolean positive, PositionMoveRotation target, boolean acknowledged) {
+    }
+
+    /**
+     * A cross-dimension crossing whose view blend must wait until the
+     * destination level is loaded. Storing the entry orientation here avoids
+     * mapping a frame that was already rendered in the destination dimension.
+     */
+    private record PendingDimension(UUID playerId, ResourceKey<Level> destination,
+                                    PortalTransform transform, Quaternionf entryOrientation,
+                                    int tick) {
     }
 
     private PortalCrossingController() {
@@ -63,11 +79,14 @@ public final class PortalCrossingController {
             if (player == null) {
                 READY_TICK.clear();
                 prediction = null;
+                pendingDimension = null;
                 PortalViewTransition.reset();
+                PortalParticleRebase.reset();
             }
             return;
         }
         final int tick = (int) minecraft.level.getGameTime();
+        resolvePendingDimension(minecraft, player, tick);
         if (prediction != null && (prediction.player() != player
                 || player.tickCount - prediction.tick() > 4)) {
             prediction = null;
@@ -82,6 +101,10 @@ public final class PortalCrossingController {
                 centre.z - (player.getZ() - player.zo));
 
         final List<PortalSnapshot> snapshots = PortalClientCache.effective(System.nanoTime());
+        // Physics structures are moved by the server, so their crossing is not
+        // predicted here. Detect the resulting pose jump against the same
+        // portal transforms and carry the structure's nearby effects with it.
+        PortalParticleRebase.tickStructureJumps(snapshots);
         for (PortalSnapshot portal : snapshots) {
             if (!portal.dimension().equals(minecraft.level.dimension())
                     || !portal.linked()
@@ -98,13 +121,19 @@ public final class PortalCrossingController {
                 continue;
             }
             if (portal.dimension().equals(portal.destinationDimension())) {
+                pendingDimension = null;
                 apply(player, portal, previous, current, crossing, tick);
             } else {
-                // A client cannot switch dimensions itself, but the view still
-                // needs the entry orientation mapped through the portal before
-                // the server-side dimension change arrives.
-                PortalViewTransition.begin(
-                        PortalTransform.between(portal.plane(), portal.destinationPlane()));
+                // A client cannot switch dimensions itself. Defer the blend
+                // until the destination level is active: starting it now would
+                // map the entry view into a frame the current target is not in,
+                // leaving the camera nearly opposite the real destination pose.
+                pendingDimension = new PendingDimension(
+                        player.getUUID(),
+                        portal.destinationDimension(),
+                        PortalTransform.between(portal.plane(), portal.destinationPlane()),
+                        PortalViewTransition.renderedOrientation(),
+                        tick);
                 READY_TICK.put(portal.id(), tick + COOLDOWN_TICKS);
                 if (portal.linkedPortalId() != null) {
                     READY_TICK.put(portal.linkedPortalId(), tick + COOLDOWN_TICKS);
@@ -112,6 +141,23 @@ public final class PortalCrossingController {
             }
             break;
         }
+    }
+
+    private static void resolvePendingDimension(Minecraft minecraft, LocalPlayer player, int tick) {
+        final PendingDimension pending = pendingDimension;
+        if (pending == null) {
+            return;
+        }
+        if (!pending.playerId().equals(player.getUUID())
+                || tick - pending.tick() > CROSS_DIMENSION_TIMEOUT_TICKS) {
+            pendingDimension = null;
+            return;
+        }
+        if (!minecraft.level.dimension().equals(pending.destination())) {
+            return;
+        }
+        pendingDimension = null;
+        PortalViewTransition.beginFrom(pending.transform(), pending.entryOrientation());
     }
 
     private static void apply(LocalPlayer player, PortalSnapshot portal,
@@ -140,12 +186,16 @@ public final class PortalCrossingController {
         // Keep the pre-crossing camera orientation, mapped through the portal,
         // as the start of the blend.
         PortalViewTransition.begin(transform);
+        // Particles are world-space effects: any that are close to the player
+        // on the entry side would otherwise be left behind by the teleport.
+        PortalParticleRebase.rebaseNear(transform, current);
         player.setPos(feet.x, feet.y, feet.z);
         player.setYRot(rotation[0]);
         player.setXRot(rotation[1]);
         player.setDeltaMovement(velocity.x, velocity.y, velocity.z);
         player.setOldPosAndRot(toVec(previousFeet),
-                rotation[0] + Mth.wrapDegrees(previousRotation[0] - rotation[0]), previousRotation[1]);
+                PortalViewTransition.nearestYaw(rotation[0], previousRotation[0]),
+                previousRotation[1]);
         player.fallDistance = fallDistance;
         player.setOnGround(onGround);
         prediction = new Prediction(player, player.tickCount, transform,
