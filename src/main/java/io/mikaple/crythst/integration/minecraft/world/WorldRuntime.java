@@ -31,6 +31,7 @@ public final class WorldRuntime {
 
     private final ServerLevel level;
     private final Map<String, RegionClock> clocks = new HashMap<>();
+    private final Map<String, RegionTickControl> tickControls = new HashMap<>();
     private RegionStore store;
 
     private WorldRuntime(ServerLevel level) {
@@ -88,6 +89,7 @@ public final class WorldRuntime {
         requireSameDimension(region);
         final WorldRegion created = store().create(region);
         clocks.put(created.name(), RegionClock.UNSEEN);
+        tickControls.put(created.name(), new RegionTickControl());
         return created;
     }
 
@@ -101,6 +103,7 @@ public final class WorldRuntime {
         requireSameDimension(region);
         store().put(region);
         clocks.putIfAbsent(region.name(), RegionClock.UNSEEN);
+        tickControls.putIfAbsent(region.name(), new RegionTickControl());
         return region;
     }
 
@@ -108,6 +111,7 @@ public final class WorldRuntime {
         final boolean removed = store().remove(name);
         if (removed) {
             clocks.remove(name);
+            tickControls.remove(name);
         }
         return removed;
     }
@@ -156,6 +160,12 @@ public final class WorldRuntime {
 
     public WorldEditResult paste(RegionSnapshot snapshot, BlockPos targetMin) {
         return editor().paste(snapshot, targetMin);
+    }
+
+    /** Per-region {@code /tick}-style controls. */
+    public RegionTickControl tickControl(String name) {
+        Objects.requireNonNull(name, "name");
+        return tickControls.computeIfAbsent(name, ignored -> new RegionTickControl());
     }
 
     /** Explicitly ticks one region now, ignoring its automatic interval. */

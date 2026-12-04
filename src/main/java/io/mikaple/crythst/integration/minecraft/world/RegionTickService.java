@@ -71,13 +71,31 @@ public final class RegionTickService {
         final WorldRuntime runtime = WorldRuntime.get(level);
         final long now = level.getGameTime();
         for (WorldRegion region : runtime.regions()) {
-            if (!region.enabled() || !region.tickSettings().autoTick()) {
+            if (!region.enabled()) {
                 continue;
             }
             final RegionTickSettings settings = region.tickSettings();
-            if (!settings.hasAutomaticWork()) {
+            if (!settings.hasExecutableWork()) {
                 continue;
             }
+            final RegionTickControl control = runtime.tickControl(region.name());
+            if (control.frozen()) {
+                if (control.stepTicks() > 0) {
+                    control.consumeStep();
+                    tickNow(runtime, region, randomTickSpeed(level));
+                }
+                continue;
+            }
+            if (control.sprintTicks() > 0) {
+                control.consumeSprint();
+                tickNow(runtime, region, randomTickSpeed(level));
+                continue;
+            }
+            if (!settings.autoTick()) {
+                continue;
+            }
+            final RegionTickSettings scheduled = settings.withIntervalTicks(
+                    control.effectiveIntervalTicks(settings.intervalTicks()));
             final WorldRuntime.RegionClock clock = runtime.clock(region.name());
             if (clock.lastTick() == RegionTickSchedule.NEVER) {
                 // First observation: start the interval without surprising the
@@ -86,7 +104,7 @@ public final class RegionTickService {
                         new WorldRuntime.RegionClock(now, clock.chunkCursor()));
                 continue;
             }
-            if (RegionTickSchedule.isDue(now, clock.lastTick(), true, settings)) {
+            if (RegionTickSchedule.isDue(now, clock.lastTick(), true, scheduled)) {
                 tickNow(runtime, region, randomTickSpeed(level));
             }
         }

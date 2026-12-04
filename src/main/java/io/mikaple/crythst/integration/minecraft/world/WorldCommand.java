@@ -71,7 +71,6 @@ public final class WorldCommand {
         return Commands.literal("crythstworld")
                 .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(regionNode())
-                .then(tickNode())
                 .then(editNode(buildContext))
                 .then(Commands.literal("backend").executes(WorldCommand::backend))
                 .then(Commands.literal("status").executes(WorldCommand::status))
@@ -109,18 +108,6 @@ public final class WorldCommand {
                         .then(regionName("name").executes(ctx -> setEnabled(ctx, true))))
                 .then(Commands.literal("disable")
                         .then(regionName("name").executes(ctx -> setEnabled(ctx, false))));
-    }
-
-    private static LiteralArgumentBuilder<CommandSourceStack> tickNode() {
-        return Commands.literal("tick")
-                .then(Commands.argument("from", ColumnPosArgument.columnPos())
-                        .then(Commands.argument("to", ColumnPosArgument.columnPos())
-                                .executes(context -> tickColumns(context, null))
-                                .then(Commands.argument("randomTickSpeed",
-                                                IntegerArgumentType.integer(0))
-                                        .executes(context -> tickColumns(context,
-                                                IntegerArgumentType.getInteger(
-                                                        context, "randomTickSpeed"))))));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> editNode(
@@ -358,48 +345,6 @@ public final class WorldCommand {
         source.sendSuccess(() -> Component.literal(
                 (enabled ? "Enabled " : "Disabled ") + name), true);
         return 1;
-    }
-
-    private static int tickColumns(CommandContext<CommandSourceStack> context,
-                                   Integer randomTickSpeed) {
-        final CommandSourceStack source = context.getSource();
-        final ServerLevel level = source.getLevel();
-        try {
-            final ColumnPos from = ColumnPosArgument.getColumnPos(context, "from");
-            final ColumnPos to = ColumnPosArgument.getColumnPos(context, "to");
-            final RegionBounds bounds = RegionBounds.xzOnly(
-                    from.x(), from.z(), to.x(), to.z());
-            final WorldRuntime runtime = WorldRuntime.get(level);
-            final String name = tickRegionName(bounds);
-            final RegionTickSettings settings = RegionTickSettings.DEFAULT
-                    .withRandomTicks(true)
-                    .withAutoTick(false)
-                    .withMaxChunksPerTick(Integer.MAX_VALUE);
-            final WorldRegion region = runtime.region(name)
-                    .map(existing -> existing.withTickSettings(settings))
-                    .orElseGet(() -> new WorldRegion(
-                            name, level.dimension(), bounds, true,
-                            RegionAttributes.EMPTY, settings));
-            runtime.put(region);
-
-            final RegionTickService.TickResult result = randomTickSpeed == null
-                    ? RegionTickService.tickNow(runtime, region)
-                    : RegionTickService.tickNow(runtime, region, randomTickSpeed);
-            source.sendSuccess(() -> Component.literal(
-                    "Ticked " + name + " " + bounds.describe()
-                            + " (auto-created XZ region, no Y range): "
-                            + result.summary()), true);
-            return 1;
-        } catch (IllegalArgumentException | IllegalStateException error) {
-            source.sendFailure(Component.literal(
-                    "Could not tick region: " + error.getMessage()));
-            return 0;
-        }
-    }
-
-    private static String tickRegionName(RegionBounds bounds) {
-        return "tick_" + bounds.west() + "_" + bounds.north()
-                + "_" + bounds.east() + "_" + bounds.south();
     }
 
     private static int setBlock(CommandContext<CommandSourceStack> context,

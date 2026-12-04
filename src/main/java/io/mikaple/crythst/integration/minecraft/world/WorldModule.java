@@ -73,6 +73,7 @@ public final class WorldModule {
                                         CommandBuildContext buildContext,
                                         Commands.CommandSelection selection) {
         WorldCommand.register(dispatcher, buildContext, selection);
+        RegionTickCommand.register(dispatcher, buildContext, selection);
     }
 
     /** Visible for diagnostics and tests. */
