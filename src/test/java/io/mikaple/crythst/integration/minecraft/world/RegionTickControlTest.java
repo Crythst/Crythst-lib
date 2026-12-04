@@ -22,6 +22,20 @@ class RegionTickControlTest {
     }
 
     @Test
+    void stepTickMarkerIsClearedAfterTheLevelTick() {
+        final RegionTickControl control = new RegionTickControl();
+        control.freeze();
+        control.step(1);
+        assertFalse(control.steppingThisTick());
+        control.beginStepTick();
+        assertTrue(control.steppingThisTick());
+        control.consumeStep();
+        control.endStepTick();
+        assertFalse(control.steppingThisTick());
+        assertEquals(0, control.stepTicks());
+    }
+
+    @Test
     void sprintConsumesExactlyTheRequestedTicks() {
         final RegionTickControl control = new RegionTickControl();
         control.sprint(2);
