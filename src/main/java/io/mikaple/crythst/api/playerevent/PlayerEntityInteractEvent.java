@@ -6,6 +6,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Fired before a player right-clicks an entity.
@@ -21,7 +22,7 @@ public final class PlayerEntityInteractEvent extends AbstractPlayerEvent {
         super(player, true);
         this.target = Validate.notNull(target, "target");
         this.hand = Validate.notNull(hand, "hand");
-        this.hitResult = Validate.notNull(hitResult, "hitResult");
+        this.hitResult = hitResult;
         this.stack = Validate.notNull(stack, "stack").copy();
     }
 
@@ -33,7 +34,7 @@ public final class PlayerEntityInteractEvent extends AbstractPlayerEvent {
         return hand;
     }
 
-    public EntityHitResult hitResult() {
+    public @Nullable EntityHitResult hitResult() {
         return hitResult;
     }
 

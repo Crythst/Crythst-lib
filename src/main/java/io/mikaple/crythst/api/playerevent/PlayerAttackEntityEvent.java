@@ -6,6 +6,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Fired before a player attacks an entity.
@@ -21,7 +22,7 @@ public final class PlayerAttackEntityEvent extends AbstractPlayerEvent {
         super(player, true);
         this.target = Validate.notNull(target, "target");
         this.hand = Validate.notNull(hand, "hand");
-        this.hitResult = Validate.notNull(hitResult, "hitResult");
+        this.hitResult = hitResult;
         this.weapon = Validate.notNull(weapon, "weapon").copy();
     }
 
@@ -33,7 +34,7 @@ public final class PlayerAttackEntityEvent extends AbstractPlayerEvent {
         return hand;
     }
 
-    public EntityHitResult hitResult() {
+    public @Nullable EntityHitResult hitResult() {
         return hitResult;
     }
 
