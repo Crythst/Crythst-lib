@@ -14,6 +14,7 @@ import io.mikaple.crythst.integration.minecraft.playerevent.PlayerEventModule;
 import io.mikaple.crythst.integration.minecraft.storage.StructurePersistence;
 import io.mikaple.crythst.integration.minecraft.blueprint.BlueprintCommand;
 import io.mikaple.crythst.integration.minecraft.world.WorldModule;
+import io.mikaple.crythst.integration.minecraft.worldgen.WorldGenModule;
 import io.mikaple.crythst.integration.create.CreateCompat;
 import io.mikaple.crythst.integration.fabric.network.RegionTickSync;
 import io.mikaple.crythst.integration.fabric.network.StructureSync;
@@ -44,6 +45,7 @@ public final class CrythstFabric implements ModInitializer {
         CrythstModules.install(CrythstModule.PLAYER_EVENTS, PlayerEventModule::register);
         CrythstModules.install(CrythstModule.PERMISSION, PermModule::register);
         CrythstModules.install(CrythstModule.WORLD_RUNTIME, WorldModule::register);
+        CrythstModules.install(CrythstModule.WORLDGEN, WorldGenModule::register);
         // Blueprint parsing is stateless; activation only gates its commands.
         CrythstModules.install(CrythstModule.BLUEPRINT, () -> { });
         CrythstModules.initializeDefaults(FabricLoader.getInstance().isDevelopmentEnvironment());

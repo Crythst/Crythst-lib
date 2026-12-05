@@ -24,7 +24,9 @@ public enum CrythstModule {
     /** Simplified users, groups and permission nodes. */
     PERMISSION("permission"),
     /** Typed player behaviour event bus and its server hooks. */
-    PLAYER_EVENTS("player_events");
+    PLAYER_EVENTS("player_events"),
+    /** Custom chunk generator codec and simplified terrain generators. */
+    WORLDGEN("worldgen");
 
     private final String id;
 
