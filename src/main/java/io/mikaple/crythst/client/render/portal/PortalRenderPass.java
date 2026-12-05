@@ -286,11 +286,14 @@ final class PortalRenderPass {
         frameMaskRectW = mask.width();
         frameMaskRectH = mask.height();
 
-        // 1. Snapshot the current main framebuffer.
+        // 1. Snapshot the current main framebuffer. The colour clear and sky
+        // render touch the whole frame, so colour must be full-size; depth is
+        // only modified inside the opening, so snapshot just that rectangle.
         encoder.copyTextureToTexture(main.getColorTexture(), targets.snapshot.getColorTexture(),
                 0, 0, 0, 0, 0, main.width, main.height);
         encoder.copyTextureToTexture(main.getDepthTexture(), targets.snapshot.getDepthTexture(),
-                0, 0, 0, 0, 0, main.width, main.height);
+                0, mask.minX(), mask.minY(), mask.minX(), mask.minY(),
+                mask.width(), mask.height());
 
         boolean completed = false;
         try {
@@ -367,7 +370,7 @@ final class PortalRenderPass {
         // against the portal plane instead of against the destination world,
         // and where an entry-side occluder already sits in front of the plane
         // the depth test leaves that occluder untouched.
-        restoreEntryDepth(encoder, main, targets);
+        restoreEntryDepth(encoder, main, targets, layer);
         writeOcclusionDepth(main, targets, layer);
         completed = true;
         } finally {
@@ -375,7 +378,7 @@ final class PortalRenderPass {
                 // The destination sky pass can overwrite the full screen before a
                 // later step fails. Restore the pre-portal pixels so a failure
                 // degrades to "no portal this frame", not "screen explosion".
-                restoreSnapshot(encoder, main, targets);
+                restoreSnapshot(encoder, main, targets, mask);
             }
         }
     }
@@ -389,10 +392,15 @@ final class PortalRenderPass {
      * exactly the depth the layer inherited, so the operation is idempotent.</p>
      */
     private void restoreEntryDepth(CommandEncoder encoder, RenderTarget main,
-                                   LayerTargets targets) {
+                                   LayerTargets targets, PortalRenderData layer) {
+        final PortalMaskGeometry.Mask mask = layer.mask();
+        if (mask == null || mask.isEmpty()) {
+            return;
+        }
         try {
             encoder.copyTextureToTexture(targets.snapshot.getDepthTexture(),
-                    main.getDepthTexture(), 0, 0, 0, 0, 0, main.width, main.height);
+                    main.getDepthTexture(), 0, mask.minX(), mask.minY(),
+                    mask.minX(), mask.minY(), mask.width(), mask.height());
         } catch (Throwable error) {
             PortalRenderDiagnostics.failure(
                     "Crythst portal pass could not restore the entry depth", error);
@@ -440,12 +448,15 @@ final class PortalRenderPass {
     }
 
     private static void restoreSnapshot(CommandEncoder encoder, RenderTarget main,
-                                        LayerTargets targets) {
+                                        LayerTargets targets, PortalMaskGeometry.Mask mask) {
         try {
             encoder.copyTextureToTexture(targets.snapshot.getColorTexture(),
                     main.getColorTexture(), 0, 0, 0, 0, 0, main.width, main.height);
-            encoder.copyTextureToTexture(targets.snapshot.getDepthTexture(),
-                    main.getDepthTexture(), 0, 0, 0, 0, 0, main.width, main.height);
+            if (mask != null && !mask.isEmpty()) {
+                encoder.copyTextureToTexture(targets.snapshot.getDepthTexture(),
+                        main.getDepthTexture(), 0, mask.minX(), mask.minY(),
+                        mask.minX(), mask.minY(), mask.width(), mask.height());
+            }
         } catch (Throwable restoreError) {
             PortalRenderDiagnostics.failure(
                     "Crythst portal pass could not restore the main framebuffer",

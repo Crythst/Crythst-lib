@@ -37,10 +37,11 @@ import java.util.Map;
 final class PortalChunkSections implements AutoCloseable {
     /**
      * Four layers (two roots plus one child each) times
-     * {@code PortalSectionVisibility.MAX_VISIBLE_SECTIONS} (2048). Rounded to a
-     * power of two by the storage; no resize logs at this budget.
+     * {@code PortalSectionVisibility.MAX_VISIBLE_SECTIONS}. Rounded to a power
+     * of two by the storage; no resize logs at this budget.
      */
-    static final int CHUNK_SECTION_CAPACITY = 16_384;
+    static final int CHUNK_SECTION_CAPACITY =
+            4 * PortalCaptureSettings.MAX_SECTIONS;
     private static final int TERRAIN_CAPACITY = 8;
 
     private final DynamicGpuDataStorageMapped<DynamicGpuData.ChunkSectionInfo> chunkSections =

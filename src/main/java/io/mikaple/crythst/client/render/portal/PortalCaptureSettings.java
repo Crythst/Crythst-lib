@@ -40,6 +40,16 @@ final class PortalCaptureSettings {
     static final boolean DUMP_TARGET = Boolean.getBoolean("crythst.portal.capture.dump");
     static final int MAX_RECURSION = readInt("crythst.portal.recursion", 2, 1, 2);
 
+    /**
+     * Destination render distance and section draw budget. The portal view is
+     * a window, not the main view: rendering the full main render distance for
+     * every portal layer is what made portal frames expensive. These can be
+     * raised for quality or lowered for weaker GPUs at launch:
+     * {@code -Dcrythst.portal.sectionRadius=12 -Dcrythst.portal.sections=768}.
+     */
+    static final int SECTION_RADIUS = readInt("crythst.portal.sectionRadius", 12, 4, 32);
+    static final int MAX_SECTIONS = readInt("crythst.portal.sections", 768, 64, 8192);
+
     static final float SCALE = readScale();
     static final int MAX_WIDTH = 1920;
     static final int MAX_HEIGHT = 1080;

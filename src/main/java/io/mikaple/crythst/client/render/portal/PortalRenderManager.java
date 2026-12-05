@@ -406,6 +406,10 @@ public final class PortalRenderManager {
     private void publishExtract(int portals, int maxLayer, int sections) {
         final long now = System.nanoTime();
         lastExtractMillis = (now - lastExtractStartNanos) / 1.0e6;
+        // Feed the measured extraction cost back into the adaptive cadence.
+        // Without this the scheduler stays at its zero interval and every
+        // moved camera re-extracts every portal every frame.
+        captureScheduler.recordCost(lastExtractMillis);
         stats = new PortalRenderStats(portals, maxLayer, sections,
                 lastExtractMillis, lastPassMillis, now);
     }
