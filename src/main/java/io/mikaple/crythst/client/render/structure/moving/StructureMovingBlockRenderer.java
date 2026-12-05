@@ -1,11 +1,9 @@
 package io.mikaple.crythst.client.render.structure.moving;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import io.mikaple.crythst.client.render.structure.StructureVisualPose;
 import io.mikaple.crythst.client.render.structure.selection.StructureOutlineTransform;
 import io.mikaple.crythst.integration.fabric.client.ClientPhysicsView;
 import io.mikaple.crythst.integration.minecraft.structure.StructureBlockSnapshots;
-import io.mikaple.crythst.math.Transform3d;
 import io.mikaple.crythst.physics.structure.PhysicsStructure;
 import io.mikaple.crythst.physics.structure.StructureRenderState;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
@@ -69,7 +67,6 @@ public final class StructureMovingBlockRenderer {
                 continue;
             }
             final StructureRenderState render = structure.renderStateAt(now);
-            final Transform3d visualPose = StructureVisualPose.apply(render.pose());
             final StructureBlockSnapshots.Snapshot snapshot =
                     StructureBlockSnapshots.get(level.dimension(), render.bodyId());
             if (snapshot == null || snapshot.movingBlocks().isEmpty()) {
@@ -83,7 +80,7 @@ public final class StructureMovingBlockRenderer {
                 final int voxelX = snapshot.minX() + moving.x();
                 final int voxelY = snapshot.minY() + moving.y();
                 final int voxelZ = snapshot.minZ() + moving.z();
-                final Vector3d worldCenter = visualPose.transformPoint(new Vector3d(
+                final Vector3d worldCenter = render.pose().transformPoint(new Vector3d(
                         (voxelX + 0.5) * scale,
                         (voxelY + 0.5) * scale,
                         (voxelZ + 0.5) * scale));
@@ -99,7 +96,7 @@ public final class StructureMovingBlockRenderer {
                 state.lightEngine = level.getLightEngine();
 
                 final Matrix4f matrix = StructureOutlineTransform.cameraRelativeMatrix(
-                        visualPose, voxelX, voxelY, voxelZ, scale, cameraPos);
+                        render.pose(), voxelX, voxelY, voxelZ, scale, cameraPos);
                 poseStack.pushPose();
                 try {
                     poseStack.mulPose(matrix);

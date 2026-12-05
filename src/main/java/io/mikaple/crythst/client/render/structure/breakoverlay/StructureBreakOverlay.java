@@ -1,7 +1,6 @@
 package io.mikaple.crythst.client.render.structure.breakoverlay;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import io.mikaple.crythst.client.render.structure.StructureVisualPose;
 import io.mikaple.crythst.client.render.structure.selection.StructureOutlineTransform;
 import io.mikaple.crythst.integration.minecraft.interaction.client.StructureBreakProgress;
 import io.mikaple.crythst.integration.minecraft.interaction.client.StructureMiningController;
@@ -100,8 +99,7 @@ public final class StructureBreakOverlay {
 
         final Vec3 camera = context.levelState().cameraRenderState.pos;
         final Matrix4f matrix = StructureOutlineTransform.cameraRelativeMatrix(
-                StructureVisualPose.apply(snapshot.pose()),
-                snapshot.voxelX(), snapshot.voxelY(), snapshot.voxelZ(),
+                snapshot.pose(), snapshot.voxelX(), snapshot.voxelY(), snapshot.voxelZ(),
                 snapshot.blockScale(), new Vector3d(camera.x, camera.y, camera.z));
 
         final PoseStack poseStack = context.poseStack();

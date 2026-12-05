@@ -75,13 +75,6 @@ public final class CrythstConfig {
      * as a wall would reject valid placements in the bottom structure layer.
      */
     public double structurePlacementTolerance = 0.001;
-    /**
-     * Client-only vertical offset applied to rendered structures so a resting
-     * structure does not show a hairline seam against the terrain. Positive
-     * values raise the visual pose, negative values lower it. Collision poses
-     * are never shifted by this value.
-     */
-    public double structureRenderYOffset = -0.0001;
 
     /**
      * When {@code true} (the default), block break/use/placement on a structure
@@ -150,13 +143,6 @@ public final class CrythstConfig {
         worldCollisionMaxSections = Math.max(1, worldCollisionMaxSections);
         worldCollisionLookahead = worldCollisionLookahead >= 0.0 ? worldCollisionLookahead : 32.0;
         structurePlacementTolerance = bounded(structurePlacementTolerance, 0.001, 0.05);
-        // The first release of this field used +1 mm; it raised the visual
-        // pose in the wrong direction and by too much. Migrate that exact
-        // historical default without overriding a deliberately different value.
-        if (Double.compare(structureRenderYOffset, 0.001) == 0) {
-            structureRenderYOffset = -0.0001;
-        }
-        structureRenderYOffset = signed(structureRenderYOffset, -0.0001, 0.05);
         subLevelRandomTickSpeed = Math.clamp(subLevelRandomTickSpeed, 0, 4096);
         return this;
     }
@@ -166,12 +152,5 @@ public final class CrythstConfig {
             return fallback;
         }
         return Math.min(value, maximum);
-    }
-
-    private static double signed(double value, double fallback, double maximum) {
-        if (!Double.isFinite(value)) {
-            return fallback;
-        }
-        return Math.max(-maximum, Math.min(maximum, value));
     }
 }

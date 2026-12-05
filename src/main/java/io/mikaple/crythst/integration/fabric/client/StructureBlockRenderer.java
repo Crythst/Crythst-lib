@@ -2,7 +2,6 @@ package io.mikaple.crythst.integration.fabric.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import io.mikaple.crythst.client.render.structure.StructureVisualPose;
 import io.mikaple.crythst.integration.fabric.CrythstFabric;
 import io.mikaple.crythst.math.Aabb;
 import io.mikaple.crythst.math.Transform3d;
@@ -151,7 +150,7 @@ public final class StructureBlockRenderer {
      */
     private static void collectStructure(StructureRenderState state, CameraRenderState camera,
                                          List<Cuboid> out) {
-        final Transform3d pose = StructureVisualPose.apply(state.pose());
+        final Transform3d pose = state.pose();
         final double scale = state.blockScale();
         final double half = scale * 0.5;
         final Vector3d position = pose.position();

@@ -10,7 +10,6 @@ import io.mikaple.crythst.client.render.block.SpecialBlockRenderer;
 import io.mikaple.crythst.client.render.block.SpecialBlockRenderers;
 import io.mikaple.crythst.client.render.light.StructureLightOccluder;
 import io.mikaple.crythst.client.render.structure.RealStructureBlockRenderer;
-import io.mikaple.crythst.client.render.structure.StructureVisualPose;
 import io.mikaple.crythst.integration.fabric.CrythstFabric;
 import io.mikaple.crythst.integration.fabric.client.ClientPhysicsView;
 import io.mikaple.crythst.integration.fabric.client.StructureBlockRenderer;
@@ -362,10 +361,9 @@ public final class BatchedStructureRenderer {
         // server-thread block snapshots. These body ids win over network data.
         for (PhysicsStructure structure : structures) {
             final StructureRenderState state = structure.renderStateAt(frameNanos);
-            final Transform3d visualPose = StructureVisualPose.apply(state.pose());
             serverBodyIds.add(state.bodyId());
             if (mainView) {
-                POSE_MONITOR.observe(state.bodyId(), visualPose);
+                POSE_MONITOR.observe(state.bodyId(), state.pose());
             }
 
             final StructureBlockSnapshots.Snapshot snapshot =
@@ -382,13 +380,13 @@ public final class BatchedStructureRenderer {
                     // collider AABB: non-collidable blocks at a structure edge
                     // may make the mesh larger than the physics shape.
                     if (!isVisible(camera, StructureBatchSnapshots.worldBounds(
-                            geometry, visualPose, blockScale),
+                            geometry, state.pose(), blockScale),
                             bodyFrustumMargin(blockScale))) {
                         continue;
                     }
                     final StructureBatchCache.Body body = StructureBatchCache.getOrCreate(
-                            dimension, geometry, visualPose, blockScale);
-                    body.beginFrame(visualPose, blockScale, camera);
+                            dimension, geometry, state.pose(), blockScale);
+                    body.beginFrame(state.pose(), blockScale, camera);
 
                     if (buildBudget > 0L) {
                         buildBudget -= StructureBatchCache.buildPending(body, buildBudget);
@@ -410,14 +408,14 @@ public final class BatchedStructureRenderer {
             // Snapshot bounds cover every rendered block, including
             // non-collidable edge blocks that the collider AABB can miss.
             if (!isVisible(camera, StructureBatchSnapshots.worldBounds(
-                    geometry, visualPose, blockScale),
+                    geometry, state.pose(), blockScale),
                     bodyFrustumMargin(blockScale))) {
                 continue;
             }
 
             final StructureBatchCache.Body body = StructureBatchCache.getOrCreate(
-                    dimension, geometry, visualPose, blockScale);
-            body.beginFrame(visualPose, blockScale, camera);
+                    dimension, geometry, state.pose(), blockScale);
+            body.beginFrame(state.pose(), blockScale, camera);
 
             if (buildBudget > 0L) {
                 buildBudget -= StructureBatchCache.buildPending(body, buildBudget);
@@ -434,8 +432,8 @@ public final class BatchedStructureRenderer {
             }
 
             final StructureBatchSnapshots.Snapshot geometry = NETWORK.geometry(network);
-            final Transform3d pose = StructureVisualPose.apply(ClientStructureCache.interpolatedPose(
-                    network.bodyId(), frameNanos));
+            final Transform3d pose = ClientStructureCache.interpolatedPose(
+                    network.bodyId(), frameNanos);
             if (mainView) {
                 POSE_MONITOR.observe(network.bodyId(), pose);
             }
