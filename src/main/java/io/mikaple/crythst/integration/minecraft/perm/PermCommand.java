@@ -60,13 +60,13 @@ public final class PermCommand {
                                 .then(Commands.literal("info")
                                         .executes(PermCommand::userInfo))
                                 .then(Commands.literal("set")
-                                        .then(Commands.argument("node", StringArgumentType.word())
+                                        .then(Commands.argument("node", PermissionNodeArgument.node())
                                                 .then(Commands.literal("true")
                                                         .executes(context -> setUserNode(context, true)))
                                                 .then(Commands.literal("false")
                                                         .executes(context -> setUserNode(context, false)))))
                                 .then(Commands.literal("unset")
-                                        .then(Commands.argument("node", StringArgumentType.word())
+                                        .then(Commands.argument("node", PermissionNodeArgument.node())
                                                 .executes(PermCommand::unsetUserNode)))
                                 .then(Commands.literal("parent")
                                         .then(Commands.literal("add")
@@ -88,13 +88,13 @@ public final class PermCommand {
                                 .then(Commands.literal("delete")
                                         .executes(PermCommand::deleteGroup))
                                 .then(Commands.literal("set")
-                                        .then(Commands.argument("node", StringArgumentType.word())
+                                        .then(Commands.argument("node", PermissionNodeArgument.node())
                                                 .then(Commands.literal("true")
                                                         .executes(context -> setGroupNode(context, true)))
                                                 .then(Commands.literal("false")
                                                         .executes(context -> setGroupNode(context, false)))))
                                 .then(Commands.literal("unset")
-                                        .then(Commands.argument("node", StringArgumentType.word())
+                                        .then(Commands.argument("node", PermissionNodeArgument.node())
                                                 .executes(PermCommand::unsetGroupNode)))
                                 .then(Commands.literal("parent")
                                         .then(Commands.literal("add")
@@ -106,9 +106,9 @@ public final class PermCommand {
                                                         .suggests(PermCommand::suggestGroups)
                                                         .executes(PermCommand::removeGroupParent))))))
                 .then(Commands.literal("check")
-                        .then(Commands.argument("first", StringArgumentType.word())
+                        .then(Commands.argument("first", PermissionNodeArgument.node())
                                 .executes(PermCommand::checkSelf)
-                                .then(Commands.argument("second", StringArgumentType.word())
+                                .then(Commands.argument("second", PermissionNodeArgument.node())
                                         .requires(Commands.hasPermission(Commands.LEVEL_MODERATORS))
                                         .executes(PermCommand::checkOther)))));
     }
@@ -150,7 +150,7 @@ public final class PermCommand {
         if (resolved == null) {
             return failure(source, "unknown user '" + target + "'");
         }
-        final String node = StringArgumentType.getString(context, "node");
+        final String node = PermissionNodeArgument.getNode(context, "node");
         try {
             PermModule.manager().setUserNode(resolved.uuid(), resolved.name(), node, allow);
         } catch (RuntimeException error) {
@@ -169,7 +169,7 @@ public final class PermCommand {
         if (resolved == null) {
             return failure(source, "unknown user '" + target + "'");
         }
-        final String node = StringArgumentType.getString(context, "node");
+        final String node = PermissionNodeArgument.getNode(context, "node");
         final boolean removed;
         try {
             removed = PermModule.manager().unsetUserNode(resolved.uuid(), node);
@@ -293,7 +293,7 @@ public final class PermCommand {
         } catch (RuntimeException error) {
             return failure(source, error.getMessage());
         }
-        final String node = StringArgumentType.getString(context, "node");
+        final String node = PermissionNodeArgument.getNode(context, "node");
         try {
             if (!PermModule.manager().setGroupNode(name, node, allow)) {
                 return failure(source, "unknown group '" + name + "'");
@@ -315,7 +315,7 @@ public final class PermCommand {
         } catch (RuntimeException error) {
             return failure(source, error.getMessage());
         }
-        final String node = StringArgumentType.getString(context, "node");
+        final String node = PermissionNodeArgument.getNode(context, "node");
         final boolean removed;
         try {
             removed = PermModule.manager().unsetGroupNode(name, node);
@@ -377,7 +377,7 @@ public final class PermCommand {
 
     private static int checkSelf(CommandContext<CommandSourceStack> context) {
         final CommandSourceStack source = context.getSource();
-        final String node = StringArgumentType.getString(context, "first");
+        final String node = PermissionNodeArgument.getNode(context, "first");
         final PermissionExplanation explanation;
         try {
             explanation = Perms.check(source, node);
@@ -390,8 +390,8 @@ public final class PermCommand {
 
     private static int checkOther(CommandContext<CommandSourceStack> context) {
         final CommandSourceStack source = context.getSource();
-        final String target = StringArgumentType.getString(context, "first");
-        final String node = StringArgumentType.getString(context, "second");
+        final String target = PermissionNodeArgument.getNode(context, "first");
+        final String node = PermissionNodeArgument.getNode(context, "second");
         final ResolvedUser resolved = resolveUser(source, target, false);
         if (resolved == null) {
             return failure(source, "unknown user '" + target + "'");
