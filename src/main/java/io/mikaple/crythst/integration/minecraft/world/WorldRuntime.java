@@ -175,7 +175,8 @@ public final class WorldRuntime {
                 continue;
             }
             final RegionTickControl control = tickControls.get(region.name());
-            if (control != null && control.frozen() && !control.steppingThisTick()
+            if (control != null && (control.frozen() || control.suspendedThisTick())
+                    && !control.steppingThisTick()
                     && region.bounds().contains(x, y, z)) {
                 return true;
             }
@@ -190,7 +191,8 @@ public final class WorldRuntime {
                 continue;
             }
             final RegionTickControl control = tickControls.get(region.name());
-            if (control != null && control.frozen() && !control.steppingThisTick()
+            if (control != null && (control.frozen() || control.suspendedThisTick())
+                    && !control.steppingThisTick()
                     && region.bounds().containsChunk(chunkX, chunkZ)) {
                 return true;
             }

@@ -23,8 +23,8 @@ public abstract class ClientLevelRegionTickMixin {
             return;
         }
         final ClientLevel level = (ClientLevel) (Object) this;
-        if (ClientRegionTickCache.INSTANCE.isFrozenAt(level,
-                entity.getX(), entity.getY(), entity.getZ())) {
+        if (!ClientRegionTickCache.INSTANCE.shouldTickAt(level,
+                entity.getX(), entity.getY(), entity.getZ(), level.getGameTime())) {
             callback.cancel();
         }
     }
@@ -36,8 +36,8 @@ public abstract class ClientLevelRegionTickMixin {
             return;
         }
         final ClientLevel level = (ClientLevel) (Object) this;
-        if (ClientRegionTickCache.INSTANCE.isFrozenAt(level,
-                entity.getX(), entity.getY(), entity.getZ())) {
+        if (!ClientRegionTickCache.INSTANCE.shouldTickAt(level,
+                entity.getX(), entity.getY(), entity.getZ(), level.getGameTime())) {
             callback.cancel();
         }
     }

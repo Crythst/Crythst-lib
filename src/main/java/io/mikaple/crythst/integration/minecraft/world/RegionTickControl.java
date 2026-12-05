@@ -24,6 +24,8 @@ public final class RegionTickControl {
     private int sprintTicks;
     private int stepTicks;
     private boolean steppingThisTick;
+    private boolean suspendedThisTick;
+    private double rateAccumulator;
 
     public boolean frozen() {
         return frozen;
@@ -92,6 +94,36 @@ public final class RegionTickControl {
 
     public boolean steppingThisTick() {
         return steppingThisTick;
+    }
+
+    /**
+     * Gate for a normal, unfrozen server tick. A rate of 20 lets every tick
+     * through; lower rates suspend a deterministic fraction of ticks so the
+     * entire region (not just random ticks) slows down. Rates above 20 still
+     * run at most one full level tick per server tick.
+     */
+    public void beginRateTick() {
+        suspendedThisTick = false;
+        if (frozen() || sprintTicks > 0) {
+            return;
+        }
+        rateAccumulator = Math.min(2.0, rateAccumulator + rate / DEFAULT_RATE);
+        if (rateAccumulator + 1.0e-9 >= 1.0) {
+            rateAccumulator -= 1.0;
+            if (rateAccumulator < 0.0) {
+                rateAccumulator = 0.0;
+            }
+        } else {
+            suspendedThisTick = true;
+        }
+    }
+
+    public boolean suspendedThisTick() {
+        return suspendedThisTick;
+    }
+
+    public void endRateTick() {
+        suspendedThisTick = false;
     }
 
     /** Requests {@code ticks} region passes while frozen. */

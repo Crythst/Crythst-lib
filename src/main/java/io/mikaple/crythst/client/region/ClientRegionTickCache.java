@@ -215,6 +215,26 @@ public final class ClientRegionTickCache {
         return animationScaleAt(level.dimension().identifier(), level.getGameTime(), x, y, z);
     }
 
+    /**
+     * Whether a client tick should run for a position at this client game
+     * time. Frozen regions return false unless a step is due; slowed regions
+     * return true only on the accumulated animation-tick boundary. Regions with
+     * no override return true, preserving vanilla behavior.
+     */
+    public synchronized boolean shouldTickAt(Level level, double x, double y, double z,
+                                             long clientGameTime) {
+        if (level == null) {
+            return true;
+        }
+        final Entry entry = find(level.dimension().identifier(), x, y, z);
+        if (entry == null || isIdentity(entry.state)) {
+            return true;
+        }
+        final double now = entry.animationTicks(clientGameTime, 0.0F);
+        final double previous = entry.animationTicks(clientGameTime - 1L, 0.0F);
+        return Math.floor(now + 1.0e-9) > Math.floor(previous + 1.0e-9);
+    }
+
     /** Returns an immutable clock view, or {@code null} on the identity path. */
     public synchronized ClientRegionAnimationClock clockAt(Identifier dimension,
                                                            double x, double y, double z) {

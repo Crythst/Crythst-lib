@@ -4,7 +4,6 @@ import io.mikaple.crythst.Crythst;
 import io.mikaple.crythst.api.module.CrythstModule;
 import io.mikaple.crythst.api.module.CrythstModules;
 import io.mikaple.crythst.api.world.RegionBounds;
-import io.mikaple.crythst.api.world.RegionTickSchedule;
 import io.mikaple.crythst.api.world.RegionTickSettings;
 import io.mikaple.crythst.api.world.WorldRegion;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -78,9 +77,13 @@ public final class RegionTickService {
                 continue;
             }
             final RegionTickControl control = runtime.tickControl(region.name());
-            if (control.frozen() && control.stepTicks() > 0) {
-                control.beginStepTick();
-                control.consumeStep();
+            if (control.frozen()) {
+                if (control.stepTicks() > 0) {
+                    control.beginStepTick();
+                    control.consumeStep();
+                }
+            } else {
+                control.beginRateTick();
             }
         }
     }
@@ -92,7 +95,6 @@ public final class RegionTickService {
         }
         Objects.requireNonNull(level, "level");
         final WorldRuntime runtime = WorldRuntime.get(level);
-        final long now = level.getGameTime();
         for (WorldRegion region : runtime.regions()) {
             if (!region.enabled()) {
                 continue;
@@ -104,28 +106,16 @@ public final class RegionTickService {
                 control.endStepTick();
                 continue;
             }
-            if (!settings.hasExecutableWork() || control.frozen()) {
+            final boolean suspended = control.suspendedThisTick();
+            control.endRateTick();
+            if (suspended || !settings.hasExecutableWork() || control.frozen()) {
                 continue;
             }
             if (control.sprintTicks() > 0) {
+                // Vanilla already ran the gated normal tick; sprint adds one
+                // extra region random-tick pass per server tick. Full extra
+                // level ticks are not replayed.
                 control.consumeSprint();
-                tickNow(runtime, region, randomTickSpeed(level));
-                continue;
-            }
-            if (!settings.autoTick()) {
-                continue;
-            }
-            final RegionTickSettings scheduled = settings.withIntervalTicks(
-                    control.effectiveIntervalTicks(settings.intervalTicks()));
-            final WorldRuntime.RegionClock clock = runtime.clock(region.name());
-            if (clock.lastTick() == RegionTickSchedule.NEVER) {
-                // First observation: start the interval without surprising the
-                // world with an immediate random-tick burst.
-                runtime.setClock(region.name(),
-                        new WorldRuntime.RegionClock(now, clock.chunkCursor()));
-                continue;
-            }
-            if (RegionTickSchedule.isDue(now, clock.lastTick(), true, scheduled)) {
                 tickNow(runtime, region, randomTickSpeed(level));
             }
         }

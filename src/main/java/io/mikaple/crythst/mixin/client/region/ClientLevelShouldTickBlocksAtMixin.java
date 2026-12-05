@@ -23,8 +23,8 @@ public abstract class ClientLevelShouldTickBlocksAtMixin {
     private void crythst$skipFrozenBlockEntity(BlockPos pos,
                                                CallbackInfoReturnable<Boolean> callback) {
         if ((Object) this instanceof ClientLevel level
-                && ClientRegionTickCache.INSTANCE.isFrozenAt(level,
-                pos.getX(), pos.getY(), pos.getZ())) {
+                && !ClientRegionTickCache.INSTANCE.shouldTickAt(level,
+                pos.getX(), pos.getY(), pos.getZ(), level.getGameTime())) {
             callback.setReturnValue(false);
         }
     }

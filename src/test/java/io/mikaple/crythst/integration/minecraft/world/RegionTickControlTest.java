@@ -58,6 +58,31 @@ class RegionTickControlTest {
     }
 
     @Test
+    void rateGateLetsOnlyTheCorrectFractionOfServerTicksThrough() {
+        final RegionTickControl control = new RegionTickControl();
+        control.rate(5.0F);
+        int active = 0;
+        for (int i = 0; i < 20; i++) {
+            control.beginRateTick();
+            if (!control.suspendedThisTick()) {
+                active++;
+            }
+            control.endRateTick();
+        }
+        assertEquals(5, active);
+    }
+
+    @Test
+    void vanillaRateLetsEveryTickThrough() {
+        final RegionTickControl control = new RegionTickControl();
+        for (int i = 0; i < 10; i++) {
+            control.beginRateTick();
+            assertFalse(control.suspendedThisTick());
+            control.endRateTick();
+        }
+    }
+
+    @Test
     void activeSettingsEnableRandomTicking() {
         final RegionTickSettings settings = RegionTickControl.activeSettings(
                 RegionTickSettings.DEFAULT);

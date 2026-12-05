@@ -1,5 +1,6 @@
 package io.mikaple.crythst.mixin.client.region;
 
+import io.mikaple.crythst.client.region.ClientRegionAnimationClock;
 import io.mikaple.crythst.client.region.ClientRegionTickCache;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -27,12 +28,26 @@ public abstract class EntityRenderDispatcherRegionMixin {
         if (state == null || entity instanceof Player) {
             return;
         }
-        final double animationTicks = ClientRegionTickCache.INSTANCE.animationTicksAt(
-                entity.level(), entity.getX(), entity.getY(), entity.getZ(), partialTicks);
-        if (!Double.isFinite(animationTicks)) {
+        final ClientRegionAnimationClock clock = ClientRegionAnimationClock.at(
+                entity.level(), entity.getX(), entity.getY(), entity.getZ());
+        if (clock == null) {
             return;
         }
-        state.ageInTicks = (float) animationTicks;
+        if (clock.frozen()) {
+            // The client entity tick is skipped in a frozen region. Do not use
+            // the absolute region clock: that resets long-lived entities to a
+            // small age and makes them snap/jitter. Keep the entity's own age
+            // and drop the frame partial tick, which would otherwise cycle
+            // 0..1 forever while tickCount stays constant.
+            state.ageInTicks = entity.tickCount;
+        } else {
+            final double animationTicks = clock.animationTicks(
+                    entity.level(), partialTicks);
+            if (!Double.isFinite(animationTicks)) {
+                return;
+            }
+            state.ageInTicks = (float) animationTicks;
+        }
 
         if (state instanceof LivingEntityRenderState living) {
             final double scale = ClientRegionTickCache.INSTANCE.animationScaleAt(
