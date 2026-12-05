@@ -1,5 +1,6 @@
 package io.mikaple.crythst.mixin.client.region;
 
+import com.llamalad7.mixinextras.sugar.Local;
 import io.mikaple.crythst.client.region.ClientRegionAnimationClock;
 import io.mikaple.crythst.client.region.ClientRegionTickCache;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
@@ -11,6 +12,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -25,7 +27,32 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(BlockEntityRenderDispatcher.class)
 public abstract class BlockEntityRenderDispatcherRegionMixin {
-    @Inject(method = "tryExtractRenderState(Lnet/minecraft/world/level/block/entity/BlockEntity;FLnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;Z)Lnet/minecraft/client/renderer/blockentity/state/BlockEntityRenderState;",
+    private static final String EXTRACT =
+            "tryExtractRenderState(Lnet/minecraft/world/level/block/entity/BlockEntity;"
+                    + "FLnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;"
+                    + "Z)Lnet/minecraft/client/renderer/blockentity/state/BlockEntityRenderState;";
+
+    /**
+     * Freezes the per-frame interpolation for block entities on a skipped tick.
+     * A frozen/suspended BE ticker does not advance its own animation state, but
+     * vanilla still passes a new partial tick into the renderer every frame.
+     * Holding it at zero removes the resulting wobble without touching normal
+     * ticks.
+     */
+    @ModifyVariable(method = EXTRACT, at = @At("HEAD"), argsOnly = true, index = 2)
+    private float crythst$freezePartialTick(float partialTicks,
+                                            @Local(argsOnly = true) BlockEntity blockEntity) {
+        if (blockEntity == null || blockEntity.getLevel() == null) {
+            return partialTicks;
+        }
+        final net.minecraft.world.level.Level level = blockEntity.getLevel();
+        final net.minecraft.core.BlockPos pos = blockEntity.getBlockPos();
+        return ClientRegionTickCache.INSTANCE.shouldTickAt(level,
+                pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                level.getGameTime()) ? partialTicks : 0.0F;
+    }
+
+    @Inject(method = EXTRACT,
             at = @At("RETURN"))
     private void crythst$applyRegionAnimation(BlockEntity blockEntity, float partialTicks,
                                               ModelFeatureRenderer.CrumblingOverlay breakProgress,
