@@ -57,7 +57,6 @@ final class SectionMesh {
      */
     private static final int LIGHT_POSITION_CHECK_MASK = 3;
 
-    private final Vector3f scratchPosition = new Vector3f();
     private final Vector3f scratchNormal = new Vector3f();
     private final Vector3d scratchLight = new Vector3d();
     private final BlockPos.MutableBlockPos scratchLightPos = new BlockPos.MutableBlockPos();
@@ -76,6 +75,15 @@ final class SectionMesh {
     private long[] lightKey;
     private int vertexCount;
     private int quadCount;
+    /**
+     * Rotated section-local positions cached while the pose rotation stays
+     * fixed. A translating/falling structure only changes the translation, so
+     * the per-frame path degrades to three adds per vertex. Recomputed when the
+     * rotation (or scale) actually changes.
+     */
+    private float[] rotatedPositions;
+    private final float[] cachedRotation = new float[9];
+    private boolean cachedTransform;
     private final SubmitNodeCollector.CustomGeometryRenderer renderer = this::render;
     private float[] normalPalette = new float[18];
     private float[] frameNormals = new float[18];
@@ -472,7 +480,6 @@ final class SectionMesh {
     private void render(PoseStack.Pose pose, VertexConsumer consumer) {
         final Matrix4f transform = pose.pose();
         final Matrix3f normalMatrix = pose.normal();
-        final Vector3f position = scratchPosition;
         final Vector3f normal = scratchNormal;
         final int fallbackLight = frameLight;
 
@@ -487,14 +494,63 @@ final class SectionMesh {
             frame[offset + 2] = normal.z;
         }
 
-        for (int vertex = 0; vertex < vertexCount; vertex++) {
-            transform.transformPosition(positions[vertex * 3], positions[vertex * 3 + 1],
-                    positions[vertex * 3 + 2], position);
+        // A structure that only translates keeps the same rotation/scale, so the
+        // rotated section-local positions can be reused and the frame path only
+        // adds the translation. Recompute when the 3x3 actually changes.
+        final boolean rotationChanged = !cachedTransform
+                || cachedRotation[0] != transform.m00() || cachedRotation[1] != transform.m01()
+                || cachedRotation[2] != transform.m02() || cachedRotation[3] != transform.m10()
+                || cachedRotation[4] != transform.m11() || cachedRotation[5] != transform.m12()
+                || cachedRotation[6] != transform.m20() || cachedRotation[7] != transform.m21()
+                || cachedRotation[8] != transform.m22();
+        if (rotationChanged) {
+            final int count = vertexCount * 3;
+            if (rotatedPositions == null || rotatedPositions.length < count) {
+                rotatedPositions = new float[count];
+            }
+            final float[] rotated = rotatedPositions;
+            final float[] local = positions;
+            final float m00 = transform.m00();
+            final float m01 = transform.m01();
+            final float m02 = transform.m02();
+            final float m10 = transform.m10();
+            final float m11 = transform.m11();
+            final float m12 = transform.m12();
+            final float m20 = transform.m20();
+            final float m21 = transform.m21();
+            final float m22 = transform.m22();
+            for (int index = 0; index < count; index += 3) {
+                final float x = local[index];
+                final float y = local[index + 1];
+                final float z = local[index + 2];
+                rotated[index] = m00 * x + m10 * y + m20 * z;
+                rotated[index + 1] = m01 * x + m11 * y + m21 * z;
+                rotated[index + 2] = m02 * x + m12 * y + m22 * z;
+            }
+            cachedRotation[0] = m00;
+            cachedRotation[1] = m01;
+            cachedRotation[2] = m02;
+            cachedRotation[3] = m10;
+            cachedRotation[4] = m11;
+            cachedRotation[5] = m12;
+            cachedRotation[6] = m20;
+            cachedRotation[7] = m21;
+            cachedRotation[8] = m22;
+            cachedTransform = true;
+        }
 
+        final float translateX = transform.m30();
+        final float translateY = transform.m31();
+        final float translateZ = transform.m32();
+        final float[] rotated = rotatedPositions;
+        for (int vertex = 0; vertex < vertexCount; vertex++) {
+            final int index = vertex * 3;
             final int normalOffset = (normalIndex[vertex] & 0xFFFF) * 3;
             final int cachedLight = faceLight[vertex >>> 2];
             final int light = cachedLight >= 0 ? cachedLight : fallbackLight;
-            consumer.addVertex(position.x, position.y, position.z,
+            consumer.addVertex(rotated[index] + translateX,
+                    rotated[index + 1] + translateY,
+                    rotated[index + 2] + translateZ,
                     colors[vertex],
                     uvs[vertex * 2], uvs[vertex * 2 + 1],
                     OverlayTexture.NO_OVERLAY,
