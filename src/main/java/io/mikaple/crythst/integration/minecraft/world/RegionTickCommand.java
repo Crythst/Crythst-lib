@@ -10,6 +10,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import io.mikaple.crythst.api.world.RegionTickSchedule;
 import io.mikaple.crythst.api.world.WorldRegion;
+import io.mikaple.crythst.integration.fabric.network.RegionTickSync;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -107,6 +108,7 @@ public final class RegionTickCommand {
         source(context).sendSuccess(() -> Component.literal(
                 (frozen ? "Froze " : "Unfroze ") + "region " + region.name()
                         + " | " + control.describe()), true);
+        RegionTickSync.notifyChanged(runtime.level());
         return 1;
     }
 
@@ -124,6 +126,7 @@ public final class RegionTickCommand {
         source(context).sendSuccess(() -> Component.literal(
                 "Region " + region.name() + " tick rate=" + control.rate()
                         + " | " + control.describe()), true);
+        RegionTickSync.notifyChanged(runtime.level());
         return 1;
     }
 
@@ -144,6 +147,7 @@ public final class RegionTickCommand {
         source(context).sendSuccess(() -> Component.literal(
                 "Region " + region.name() + " sprinting for " + ticks
                         + " server tick(s) | " + control.describe()), true);
+        RegionTickSync.notifyChanged(runtime.level());
         return 1;
     }
 
@@ -154,6 +158,7 @@ public final class RegionTickCommand {
         runtime.tickControl(region.name()).stopSprint();
         source(context).sendSuccess(() -> Component.literal(
                 "Stopped region sprint " + region.name()), true);
+        RegionTickSync.notifyChanged(runtime.level());
         return 1;
     }
 
@@ -174,6 +179,7 @@ public final class RegionTickCommand {
         source(context).sendSuccess(() -> Component.literal(
                 "Region " + region.name() + " stepping " + ticks
                         + " server tick(s) | " + control.describe()), true);
+        RegionTickSync.notifyChanged(runtime.level());
         return 1;
     }
 
@@ -184,6 +190,7 @@ public final class RegionTickCommand {
         runtime.tickControl(region.name()).stopStep();
         source(context).sendSuccess(() -> Component.literal(
                 "Stopped region step " + region.name()), true);
+        RegionTickSync.notifyChanged(runtime.level());
         return 1;
     }
 
