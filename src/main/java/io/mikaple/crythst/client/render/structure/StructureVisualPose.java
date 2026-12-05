@@ -37,7 +37,7 @@ public final class StructureVisualPose {
         if (pose == null) {
             return null;
         }
-        if (!(offset > 0.0) || !Double.isFinite(offset)) {
+        if (offset == 0.0 || !Double.isFinite(offset)) {
             return pose;
         }
         return Transform3d.of(

@@ -15,13 +15,19 @@ class StructureVisualPoseTest {
         final Transform3d pose = Transform3d.of(new Vector3d(1.0, 2.0, 3.0),
                 new Quaterniond().rotateY(Math.toRadians(25.0)));
 
-        final Transform3d raised = StructureVisualPose.apply(pose, 0.001);
+        final Transform3d lowered = StructureVisualPose.apply(pose, -0.0001);
 
-        assertEquals(1.0, raised.position().x, 1.0e-12);
-        assertEquals(2.001, raised.position().y, 1.0e-12);
-        assertEquals(3.0, raised.position().z, 1.0e-12);
-        assertTrue(Math.abs(pose.rotation().dot(raised.rotation())) > 1.0 - 1.0e-12,
+        assertEquals(1.0, lowered.position().x, 1.0e-12);
+        assertEquals(1.9999, lowered.position().y, 1.0e-12);
+        assertEquals(3.0, lowered.position().z, 1.0e-12);
+        assertTrue(Math.abs(pose.rotation().dot(lowered.rotation())) > 1.0 - 1.0e-12,
                 "render offset must not change the structure rotation");
+    }
+
+    @Test
+    void positiveOffsetStillRaisesTheVisualPose() {
+        final Transform3d pose = Transform3d.of(new Vector3d(0.0, 2.0, 0.0));
+        assertEquals(2.0001, StructureVisualPose.apply(pose, 0.0001).position().y, 1.0e-12);
     }
 
     @Test
