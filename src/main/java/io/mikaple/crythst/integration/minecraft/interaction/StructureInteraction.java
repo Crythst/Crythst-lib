@@ -551,7 +551,8 @@ public final class StructureInteraction {
                 level, structure.pose(), blockScale, bounds,
                 (sx, sy, sz) -> stateAt(volume, structure, sx, sy, sz));
         if (StructurePlacementValidation.worldObstructed(
-                level, structure.pose(), blockScale, x, y, z)) {
+                level, structure.pose(), blockScale, x, y, z,
+                MinecraftPhysics.config().structurePlacementTolerance)) {
             return PlaceResult.FAILED;
         }
         final StructurePlacementValidation.Result validation =

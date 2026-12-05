@@ -69,6 +69,18 @@ public final class CrythstConfig {
     public boolean structureBlockInteractionEnabled = true;
     public double miningImpulseScale = 1.0;
     public double shovelWaterReaction = 1.0;
+    /**
+     * Host-world overlap tolerated when placing a structure block. A resting
+     * structure can penetrate terrain by a tiny contact amount; treating that
+     * as a wall would reject valid placements in the bottom structure layer.
+     */
+    public double structurePlacementTolerance = 0.001;
+    /**
+     * Client-only vertical offset applied to rendered structures so a resting
+     * structure does not show a hairline seam against the terrain. Collision
+     * poses are never shifted by this value.
+     */
+    public double structureRenderYOffset = 0.001;
 
     /**
      * When {@code true} (the default), block break/use/placement on a structure
@@ -136,7 +148,16 @@ public final class CrythstConfig {
         worldCollisionRefreshTicks = Math.max(1, worldCollisionRefreshTicks);
         worldCollisionMaxSections = Math.max(1, worldCollisionMaxSections);
         worldCollisionLookahead = worldCollisionLookahead >= 0.0 ? worldCollisionLookahead : 32.0;
+        structurePlacementTolerance = bounded(structurePlacementTolerance, 0.001, 0.05);
+        structureRenderYOffset = bounded(structureRenderYOffset, 0.001, 0.05);
         subLevelRandomTickSpeed = Math.clamp(subLevelRandomTickSpeed, 0, 4096);
         return this;
+    }
+
+    private static double bounded(double value, double fallback, double maximum) {
+        if (!Double.isFinite(value) || value < 0.0) {
+            return fallback;
+        }
+        return Math.min(value, maximum);
     }
 }

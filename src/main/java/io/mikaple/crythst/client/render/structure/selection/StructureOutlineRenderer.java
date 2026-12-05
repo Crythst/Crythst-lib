@@ -1,6 +1,7 @@
 package io.mikaple.crythst.client.render.structure.selection;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import io.mikaple.crythst.client.render.structure.StructureVisualPose;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -65,7 +66,8 @@ public final class StructureOutlineRenderer {
 
         final Vec3 camera = levelState.cameraRenderState.pos;
         final Matrix4f matrix = StructureOutlineTransform.cameraRelativeMatrix(
-                target.pose(), target.voxelX(), target.voxelY(), target.voxelZ(),
+                StructureVisualPose.apply(target.pose()),
+                target.voxelX(), target.voxelY(), target.voxelZ(),
                 target.blockScale(), new Vector3d(camera.x, camera.y, camera.z));
 
         poseStack.pushPose();

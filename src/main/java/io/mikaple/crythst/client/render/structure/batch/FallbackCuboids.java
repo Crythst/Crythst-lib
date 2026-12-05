@@ -1,6 +1,7 @@
 package io.mikaple.crythst.client.render.structure.batch;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import io.mikaple.crythst.client.render.structure.StructureVisualPose;
 import io.mikaple.crythst.math.Transform3d;
 import io.mikaple.crythst.physics.material.PhysicsMaterial;
 import io.mikaple.crythst.physics.structure.StructureRenderState;
@@ -47,7 +48,7 @@ final class FallbackCuboids {
             return 0;
         }
         final int limit = Math.min(boxes.size(), remainingBoxes);
-        final Transform3d transform = state.pose();
+        final Transform3d transform = StructureVisualPose.apply(state.pose());
         final Quaternionf rotation = new Quaternionf(
                 (float) transform.rotation().x(), (float) transform.rotation().y(),
                 (float) transform.rotation().z(), (float) transform.rotation().w()).normalize();

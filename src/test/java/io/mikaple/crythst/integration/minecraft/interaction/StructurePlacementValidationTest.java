@@ -86,6 +86,21 @@ class StructurePlacementValidationTest {
     }
 
     @Test
+    void placementOverlapToleranceIgnoresRestingContact() {
+        final AABB terrain = new AABB(0.0, -1.0, 0.0, 1.0, 0.0, 1.0);
+        final AABB thinContact = new AABB(0.0, -0.0005, 0.0, 1.0, 1.0, 1.0);
+        final AABB realOverlap = new AABB(0.0, -0.002, 0.0, 1.0, 1.0, 1.0);
+        final AABB touching = new AABB(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+
+        assertFalse(StructurePlacementValidation.overlaps(thinContact, terrain, 1.0e-3),
+                "a sub-millimetre resting contact must not obstruct placement");
+        assertTrue(StructurePlacementValidation.overlaps(thinContact, terrain, 1.0e-4));
+        assertTrue(StructurePlacementValidation.overlaps(realOverlap, terrain, 1.0e-3));
+        assertFalse(StructurePlacementValidation.overlaps(touching, terrain, 1.0e-3),
+                "sharing a face is not an overlap");
+    }
+
+    @Test
     void onlyReplaceableCellsMayBeOverwritten() {
         final Scene water = new Scene(new IntBounds3(0, 0, 0, 4, 4, 4));
         water.solid(1, 0, 1);

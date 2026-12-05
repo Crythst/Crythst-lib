@@ -5,6 +5,7 @@ import io.mikaple.crythst.client.network.ClientBlockEntity;
 import io.mikaple.crythst.client.network.ClientBlockEntitySnapshot;
 import io.mikaple.crythst.client.network.ClientStructureCache;
 import io.mikaple.crythst.client.network.ClientStructureSnapshot;
+import io.mikaple.crythst.client.render.structure.StructureVisualPose;
 import io.mikaple.crythst.client.render.structure.selection.StructureOutlineTransform;
 import io.mikaple.crythst.integration.fabric.client.ClientPhysicsView;
 import io.mikaple.crythst.integration.minecraft.structure.StructureBlockSnapshots;
@@ -136,7 +137,7 @@ public final class StructureBlockEntityRenderer {
                         Map.copyOf(openCounts), cached.entries);
                 CACHE.put(bodyId, cached);
             }
-            submit(cached, render.pose(), render.blockScale(), cameraPos,
+            submit(cached, StructureVisualPose.apply(render.pose()), render.blockScale(), cameraPos,
                     dispatcher, partialTick, cameraState, poseStack, collector);
         }
 
@@ -170,7 +171,8 @@ public final class StructureBlockEntityRenderer {
                         Map.copyOf(openCounts), cached.entries);
                 CACHE.put(bodyId, cached);
             }
-            final Transform3d pose = ClientStructureCache.interpolatedPose(bodyId, now);
+            final Transform3d pose = StructureVisualPose.apply(
+                    ClientStructureCache.interpolatedPose(bodyId, now));
             submit(cached, pose, network.blockScale(), cameraPos,
                     dispatcher, partialTick, cameraState, poseStack, collector);
         }
@@ -249,7 +251,8 @@ public final class StructureBlockEntityRenderer {
             if (!acceptsBlockEntity(state)) {
                 continue;
             }
-            final Entry entry = createEntry(level, render.pose(), render.blockScale(),
+            final Entry entry = createEntry(level, StructureVisualPose.apply(render.pose()),
+                    render.blockScale(),
                     local.getX(), local.getY(), local.getZ(), voxelX, voxelY, voxelZ,
                     state, data.getValue());
             if (entry != null) {
@@ -275,7 +278,8 @@ public final class StructureBlockEntityRenderer {
             if (!acceptsBlockEntity(state)) {
                 continue;
             }
-            final Entry entry = createEntry(level, snapshot.pose(), snapshot.blockScale(),
+            final Entry entry = createEntry(level, StructureVisualPose.apply(snapshot.pose()),
+                    snapshot.blockScale(),
                     localX, localY, localZ, voxelX, voxelY, voxelZ,
                     state, data.data());
             if (entry != null) {

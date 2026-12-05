@@ -210,7 +210,7 @@ public final class RealStructureBlockRenderer {
                                       StructureRenderState state,
                                       StructureBlockSnapshots.Snapshot snapshot,
                                       PoseStack pose, int remaining) {
-        final Transform3d transform = state.pose();
+        final Transform3d transform = StructureVisualPose.apply(state.pose());
         final Vector3d position = transform.position();
         final Quaterniondc rotation = transform.rotation();
         final double scale = state.blockScale();
@@ -366,7 +366,7 @@ public final class RealStructureBlockRenderer {
      */
     private static void collectFallback(StructureRenderState state, CameraRenderState camera,
                                         List<FallbackBox> out) {
-        final Transform3d transform = state.pose();
+        final Transform3d transform = StructureVisualPose.apply(state.pose());
         final Vector3d position = transform.position();
         final Quaterniondc rotation = transform.rotation();
         final double scale = state.blockScale();

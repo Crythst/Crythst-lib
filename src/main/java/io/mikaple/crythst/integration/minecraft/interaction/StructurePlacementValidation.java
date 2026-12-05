@@ -31,6 +31,14 @@ import org.joml.Vector3d;
  */
 public final class StructurePlacementValidation {
     private static final double SAT_EPSILON = 1.0e-7;
+    /**
+     * Default host-world overlap tolerated by
+     * {@link #worldObstructed(ServerLevel, Transform3d, double, int, int, int)}.
+     * This is deliberately larger than floating-point dust: a resting structure
+     * can sit a fraction of a millimetre inside the terrain and must still be
+     * able to place blocks in its bottom layer.
+     */
+    public static final double DEFAULT_PLACEMENT_TOLERANCE = 1.0e-3;
 
     public enum Failure {
         NONE,
@@ -200,9 +208,23 @@ public final class StructurePlacementValidation {
      */
     public static boolean worldObstructed(ServerLevel level, Transform3d pose,
                                           double blockScale, int x, int y, int z) {
+        return worldObstructed(level, pose, blockScale, x, y, z,
+                DEFAULT_PLACEMENT_TOLERANCE);
+    }
+
+    /**
+     * Variant with an explicit overlap tolerance in metres. A positive
+     * tolerance ignores shallow intersections caused by a resting structure's
+     * contact pose or by the conservative voxel AABB.
+     */
+    public static boolean worldObstructed(ServerLevel level, Transform3d pose,
+                                          double blockScale, int x, int y, int z,
+                                          double tolerance) {
         if (level == null) {
             return false;
         }
+        final double epsilon = Double.isFinite(tolerance) && tolerance >= 0.0
+                ? tolerance : DEFAULT_PLACEMENT_TOLERANCE;
         final AABB bounds = worldVoxelBounds(pose, x, y, z, blockScale);
         final BlockPos min = new BlockPos(
                 (int) Math.floor(bounds.minX + 1.0e-6),
@@ -220,21 +242,33 @@ public final class StructurePlacementValidation {
             }
             for (AABB local : shape.toAabbs()) {
                 final AABB block = local.move(pos);
-                // Require a real overlap volume, not a shared face/corner. An
-                // inflated AABB reports the floor directly under a resting
-                // structure as an obstruction because of floating-point noise.
-                final double overlapX = Math.min(bounds.maxX, block.maxX)
-                        - Math.max(bounds.minX, block.minX);
-                final double overlapY = Math.min(bounds.maxY, block.maxY)
-                        - Math.max(bounds.minY, block.minY);
-                final double overlapZ = Math.min(bounds.maxZ, block.maxZ)
-                        - Math.max(bounds.minZ, block.minZ);
-                if (overlapX > 1.0e-5 && overlapY > 1.0e-5 && overlapZ > 1.0e-5) {
+                // Require a real overlap volume, not a shared face/corner. The
+                // tolerance absorbs a resting structure's tiny contact
+                // penetration and the conservative voxel AABB.
+                if (overlaps(bounds, block, epsilon)) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    /**
+     * Whether two world-space boxes overlap by more than {@code tolerance} on
+     * every axis. A shared face or a sub-tolerance contact is not an
+     * obstruction.
+     */
+    static boolean overlaps(AABB bounds, AABB block, double tolerance) {
+        if (bounds == null || block == null) {
+            return false;
+        }
+        final double overlapX = Math.min(bounds.maxX, block.maxX)
+                - Math.max(bounds.minX, block.minX);
+        final double overlapY = Math.min(bounds.maxY, block.maxY)
+                - Math.max(bounds.minY, block.minY);
+        final double overlapZ = Math.min(bounds.maxZ, block.maxZ)
+                - Math.max(bounds.minZ, block.minZ);
+        return overlapX > tolerance && overlapY > tolerance && overlapZ > tolerance;
     }
 
     /**

@@ -274,7 +274,8 @@ public final class StructureOperationRedirector {
                     return Result.of(Status.OUT_OF_BOUNDS);
                 }
                 if (StructurePlacementValidation.worldObstructed(hostLevel,
-                        structure.pose(), structure.blockScale(), x, y, z)) {
+                        structure.pose(), structure.blockScale(), x, y, z,
+                        MinecraftPhysics.config().structurePlacementTolerance)) {
                     return Result.of(Status.FAILED);
                 }
                 return useStack(player, mapped.structure(), mapped.voxelX(),
