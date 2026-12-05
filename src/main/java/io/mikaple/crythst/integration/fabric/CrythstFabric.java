@@ -42,6 +42,10 @@ public final class CrythstFabric implements ModInitializer {
         BlockMassReload.register();
         BuoyancyManager.register();
         StructureInteractionEvents.registerCommon();
+        // Register command argument metadata on both sides regardless of module
+        // activation so a client can deserialize command trees from a server
+        // that enabled the permission module.
+        PermModule.registerArgumentType();
         CrythstModules.install(CrythstModule.PLAYER_EVENTS, PlayerEventModule::register);
         CrythstModules.install(CrythstModule.PERMISSION, PermModule::register);
         CrythstModules.install(CrythstModule.WORLD_RUNTIME, WorldModule::register);
