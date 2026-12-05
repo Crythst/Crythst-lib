@@ -1,67 +1,41 @@
 package io.mikaple.crythst.integration.minecraft.perm;
 
-import com.mojang.brigadier.StringReader;
-import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
-import net.minecraft.commands.synchronization.SingletonArgumentInfo;
-import net.minecraft.network.chat.Component;
-
-import java.util.Collection;
-import java.util.List;
+import com.mojang.brigadier.context.ParsedCommandNode;
+import com.mojang.brigadier.tree.ArgumentCommandNode;
+import net.minecraft.commands.arguments.ScoreHolderArgument;
 
 /**
- * Permission-node argument that accepts wildcard nodes such as {@code *},
- * {@code crythst.*} and {@code crythst.world.*}.
+ * Token access for permission nodes in {@code /perm} commands.
  *
- * <p>Brigadier's {@link com.mojang.brigadier.arguments.StringArgumentType#word()}
- * only accepts its unquoted word character set, which excludes {@code *}.
- * Using {@link StringReader#readString()} keeps the argument whitespace-delimited
- * while allowing the full permission-node alphabet.</p>
+ * <p>Commands deliberately use the vanilla {@link ScoreHolderArgument} instead
+ * of a custom {@code ArgumentType}. A custom argument type needs an entry in
+ * the command-argument registry, and that entry is not understood by vanilla
+ * clients. {@code ScoreHolderArgument} reads one whitespace-delimited token,
+ * so it accepts wildcard nodes such as {@code *}, {@code crythst.*} and
+ * {@code crythst.world.*} while keeping the command tree fully vanilla.</p>
+ *
+ * <p>The parsed score-holder value is not used. The raw token is recovered from
+ * Brigadier's parse range so wildcard characters reach the permission model
+ * unchanged.</p>
  */
-public final class PermissionNodeArgument implements ArgumentType<String> {
-    private static final PermissionNodeArgument INSTANCE = new PermissionNodeArgument();
-    private static final Collection<String> EXAMPLES = List.of(
-            "*", "crythst.*", "crythst.world.fill");
-    private static final SimpleCommandExceptionType ERROR_EMPTY =
-            new SimpleCommandExceptionType(Component.literal("Permission node must not be empty"));
-
+public final class PermissionNodeArgument {
     private PermissionNodeArgument() {
     }
 
-    public static PermissionNodeArgument node() {
-        return INSTANCE;
+    /** The vanilla argument type used for permission-node tokens. */
+    public static ScoreHolderArgument argument() {
+        return ScoreHolderArgument.scoreHolder();
     }
 
-    /**
-     * The command-argument serializer metadata. The argument type must be
-     * registered with {@code ArgumentTypeRegistry} using this serializer before
-     * any command tree containing it is sent to a client; otherwise the command
-     * serializer reports {@code Unrecognized argument type ...}.
-     */
-    public static SingletonArgumentInfo<PermissionNodeArgument> serializer() {
-        return SingletonArgumentInfo.contextFree(PermissionNodeArgument::node);
-    }
-
+    /** Reads the raw, unmodified permission-node token from the parse context. */
     public static String getNode(CommandContext<?> context, String name) {
-        return context.getArgument(name, String.class);
-    }
-
-    @Override
-    public String parse(StringReader reader) throws CommandSyntaxException {
-        final int start = reader.getCursor();
-        while (reader.canRead() && !Character.isWhitespace(reader.peek())) {
-            reader.skip();
+        for (ParsedCommandNode<?> parsed : context.getNodes()) {
+            if (parsed.getNode() instanceof ArgumentCommandNode<?, ?> argument
+                    && argument.getName().equals(name)) {
+                return parsed.getRange().get(context.getInput());
+            }
         }
-        if (reader.getCursor() == start) {
-            throw ERROR_EMPTY.createWithContext(reader);
-        }
-        return reader.getString().substring(start, reader.getCursor());
-    }
-
-    @Override
-    public Collection<String> getExamples() {
-        return EXAMPLES;
+        throw new IllegalStateException("Missing permission node argument: " + name);
     }
 }

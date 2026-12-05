@@ -6,41 +6,38 @@ import com.mojang.brigadier.tree.ArgumentCommandNode;
 import com.mojang.brigadier.tree.CommandNode;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
+import net.minecraft.commands.arguments.ScoreHolderArgument;
 import net.minecraft.commands.synchronization.ArgumentTypeInfos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.LinkedHashSet;
-import java.util.Map;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Regression coverage for command-tree serialization. The original wildcard
- * parser parsed correctly but the client could not receive the tree because
- * {@link ArgumentTypeInfos} had no metadata for the custom argument class.
+ * Regression coverage for command-tree serialization.
  *
- * <p>Fabric's {@code ArgumentTypeRegistry} injects that metadata through a
- * mixin. Plain JUnit runs do not apply Fabric mixins, so this test performs the
- * same class-map update directly before walking the real {@code /perm} tree.</p>
+ * <p>Vanilla clients only know the argument types registered by
+ * {@link ArgumentTypeInfos}. A custom wildcard argument therefore makes the
+ * {@code /perm} tree impossible for a vanilla client to deserialize. This test
+ * walks the real tree and fails if any argument is not a vanilla type.</p>
  */
 class PermissionNodeArgumentRegistrationTest {
     @BeforeAll
-    static void bootstrapAndRegisterMetadata() throws Exception {
+    static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
-        registerMetadata();
     }
 
     @Test
-    void everyPermArgumentTypeIsRecognizedByTheCommandSerializer() {
+    void everyPermArgumentTypeIsVanillaSerializable() {
         final CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
         PermCommand.registerCommands(dispatcher, null, null);
 
@@ -55,31 +52,26 @@ class PermissionNodeArgumentRegistrationTest {
             pending.addAll(node.getChildren());
         }
 
-        assertTrue(types.stream().anyMatch(type -> type instanceof PermissionNodeArgument),
-                "the /perm tree should contain the wildcard permission-node argument");
+        assertTrue(types.stream().anyMatch(type -> type instanceof ScoreHolderArgument),
+                "the /perm tree should use the vanilla score-holder token argument");
         for (ArgumentType<?> type : types) {
-            assertTrue(ArgumentTypeInfos.isClassRecognized(type.getClass()),
+            assertTrue(isVanilla(type.getClass()),
+                    () -> "custom command argument type would break vanilla clients: "
+                            + type.getClass().getName());
+            assertDoesNotThrow(() -> ArgumentTypeInfos.byClass(type),
                     () -> "unregistered command argument type: " + type.getClass().getName());
         }
     }
 
     @Test
-    void serializerProducesATemplateForTheWildcardArgument() {
-        final ArgumentTypeInfo<PermissionNodeArgument, ?> info =
-                ArgumentTypeInfos.byClass(PermissionNodeArgument.node());
-        final ArgumentTypeInfo.Template<PermissionNodeArgument> template =
-                info.unpack(PermissionNodeArgument.node());
-
-        assertSame(info, template.type());
-        assertSame(PermissionNodeArgument.node(), template.instantiate(null));
+    void commandArgumentRegistryHasNoCrythstEntries() {
+        assertTrue(BuiltInRegistries.COMMAND_ARGUMENT_TYPE.keySet().stream()
+                        .noneMatch(id -> id.getNamespace().equals("crythst")),
+                "vanilla clients cannot deserialize custom command argument types");
     }
 
-    @SuppressWarnings("unchecked")
-    private static void registerMetadata() throws Exception {
-        final Field byClass = ArgumentTypeInfos.class.getDeclaredField("BY_CLASS");
-        byClass.setAccessible(true);
-        final Map<Class<?>, ArgumentTypeInfo<?, ?>> metadata =
-                (Map<Class<?>, ArgumentTypeInfo<?, ?>>) byClass.get(null);
-        metadata.put(PermissionNodeArgument.class, PermissionNodeArgument.serializer());
+    private static boolean isVanilla(Class<?> type) {
+        final String name = type.getName();
+        return name.startsWith("net.minecraft.") || name.startsWith("com.mojang.");
     }
 }

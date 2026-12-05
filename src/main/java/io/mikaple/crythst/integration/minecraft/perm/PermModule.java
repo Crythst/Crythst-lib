@@ -1,9 +1,6 @@
 package io.mikaple.crythst.integration.minecraft.perm;
 
 import io.mikaple.crythst.Crythst;
-import net.fabricmc.fabric.api.command.v2.ArgumentTypeRegistry;
-import net.minecraft.commands.synchronization.ArgumentTypeInfos;
-import net.minecraft.resources.Identifier;
 import io.mikaple.crythst.api.module.CrythstModule;
 import io.mikaple.crythst.api.module.CrythstModules;
 import io.mikaple.crythst.api.perm.PermissionModel;
@@ -30,7 +27,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * is {@code <world>/crythst/permissions.json}.</p>
  */
 public final class PermModule {
-    private static final AtomicBoolean ARGUMENT_REGISTERED = new AtomicBoolean();
     private static final AtomicBoolean REGISTERED = new AtomicBoolean();
     private static final PermissionManager MANAGER =
             new PermissionManager(PermissionModel.defaults());
@@ -44,34 +40,11 @@ public final class PermModule {
     private PermModule() {
     }
 
-    /**
-     * Registers the argument-type metadata for the wildcard permission node.
-     *
-     * <p>This is deliberately independent of module activation: a client only
-     * has to understand the argument type to deserialize a command tree sent by
-     * a server that enabled the permission module. It may be called from the
-     * common initializer on both sides and is idempotent.</p>
-     */
-    public static void registerArgumentType() {
-        if (!ARGUMENT_REGISTERED.compareAndSet(false, true)) {
-            return;
-        }
-        ArgumentTypeRegistry.registerArgumentType(
-                Identifier.fromNamespaceAndPath(Crythst.MOD_ID, "permission_node"),
-                PermissionNodeArgument.class,
-                PermissionNodeArgument.serializer());
-        if (!ArgumentTypeInfos.isClassRecognized(PermissionNodeArgument.class)) {
-            throw new IllegalStateException(
-                    "Crythst could not register the /perm permission-node argument type");
-        }
-    }
-
     /** Idempotent registration on the Fabric server lifecycle. */
     public static void register() {
         if (!REGISTERED.compareAndSet(false, true)) {
             return;
         }
-        registerArgumentType();
         ServerLifecycleEvents.SERVER_STARTED.register(PermModule::load);
         ServerLifecycleEvents.BEFORE_SAVE.register((server, flush, force) -> save(server));
         ServerLifecycleEvents.SERVER_STOPPING.register(PermModule::save);
