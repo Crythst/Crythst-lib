@@ -133,7 +133,9 @@ public final class RegionTickSyncServer {
             final RegionTickControl control = runtime.tickControl(region.name());
             double animation = levelState.animation.getOrDefault(region.name(), 0.0);
             if (region.enabled()) {
-                if (control.steppingThisTick() || control.sprintTicks() > 0) {
+                if (control.steppingThisTick() || control.sprintTicks() > 0
+                        || (control.microEnabled() && control.frozen()
+                        && control.stepTicks() > 0)) {
                     animation += 1.0;
                 } else if (!control.frozen()) {
                     animation += Math.max(0.0F, control.rate()) / RegionTickControl.DEFAULT_RATE;
@@ -227,7 +229,8 @@ public final class RegionTickSyncServer {
                     control.rate(),
                     control.sprintTicks(),
                     control.stepTicks(),
-                    levelState.animation.getOrDefault(region.name(), 0.0)));
+                    levelState.animation.getOrDefault(region.name(), 0.0),
+                    control.visualize()));
         }
         return current;
     }

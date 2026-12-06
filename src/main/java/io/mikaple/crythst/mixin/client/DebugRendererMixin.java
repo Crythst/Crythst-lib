@@ -1,10 +1,13 @@
 package io.mikaple.crythst.mixin.client;
 
+import io.mikaple.crythst.client.region.ClientRegionTickCache;
 import io.mikaple.crythst.integration.fabric.client.CrythstDebugEntries;
 import io.mikaple.crythst.integration.fabric.client.CrythstPhysicsDebugRenderer;
 import io.mikaple.crythst.integration.fabric.client.PlayerObbDebugRenderer;
-import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import io.mikaple.crythst.integration.fabric.client.RegionGlassVisualizer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.debug.DebugRenderer;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -31,11 +34,34 @@ public abstract class DebugRendererMixin {
         if (minecraft == null) {
             return;
         }
+        // Always present: the overlay early-outs cheaply unless a region has
+        // visualization enabled by command, which happens after the renderer
+        // list was built.
+        this.renderers.add(new RegionGlassVisualizer());
         if (minecraft.debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES)) {
             this.renderers.add(new PlayerObbDebugRenderer());
         }
         if (CrythstDebugEntries.anyRendererEnabled(minecraft.debugEntries)) {
             this.renderers.add(new CrythstPhysicsDebugRenderer());
         }
+    }
+
+    /**
+     * Ensures the command-driven glass overlay is present even if the debug
+     * entry version never changed after the client joined a world.
+     */
+    @Inject(method = "emitGizmos", at = @At("HEAD"))
+    private void crythst$ensureGlassVisualizer(Frustum frustum, double cameraX,
+                                               double cameraY, double cameraZ,
+                                               float partialTicks, CallbackInfo ci) {
+        if (!ClientRegionTickCache.INSTANCE.hasVisualizedRegions()) {
+            return;
+        }
+        for (DebugRenderer.SimpleDebugRenderer renderer : this.renderers) {
+            if (renderer instanceof RegionGlassVisualizer) {
+                return;
+            }
+        }
+        this.renderers.add(new RegionGlassVisualizer());
     }
 }

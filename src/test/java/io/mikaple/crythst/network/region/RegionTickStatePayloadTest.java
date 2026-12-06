@@ -32,10 +32,10 @@ class RegionTickStatePayloadTest {
     void roundTripsXzOnlyAndFullBounds() {
         final RegionTickState flat = new RegionTickState(
                 "flat", RegionBounds.xzOnly(-5, 2, 10, 20), true, true, 10.0F,
-                3, 4, 123.5);
+                3, 4, 123.5, true);
         final RegionTickState cube = new RegionTickState(
                 "cube", new RegionBounds(1, 2, 3, 4, 5, 6), true, false, 40.0F,
-                0, 0, 0.25);
+                0, 0, 0.25, false);
         final RegionTickStatePayload payload = new RegionTickStatePayload(
                 7L, false, OVERWORLD, 42L, List.of(flat, cube));
 
@@ -50,25 +50,27 @@ class RegionTickStatePayloadTest {
         assertEquals(2, decoded.regions().size());
         assertEquals(flat, decoded.regions().get(0));
         assertFalse(decoded.regions().get(0).bounds().hasYRange());
+        assertTrue(decoded.regions().get(0).visualize());
         assertEquals(cube, decoded.regions().get(1));
         assertTrue(decoded.regions().get(1).bounds().hasYRange());
+        assertFalse(decoded.regions().get(1).visualize());
     }
 
     @Test
     void rejectsUnsupportedVersionAndDuplicateOrInvalidStates() {
         assertThrows(IllegalArgumentException.class, () -> new RegionTickStatePayload(
-                2, 1L, true, OVERWORLD, 0L, List.of()));
+                RegionTickSyncProtocol.VERSION + 1, 1L, true, OVERWORLD, 0L, List.of()));
 
         final RegionTickState state = new RegionTickState(
-                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, 0, 0, 0.0);
+                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, 0, 0, 0.0, false);
         assertThrows(IllegalArgumentException.class, () -> new RegionTickStatePayload(
                 1L, true, OVERWORLD, 0L, List.of(state, state)));
         assertThrows(IllegalArgumentException.class, () -> new RegionTickState(
-                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, Float.NaN, 0, 0, 0.0));
+                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, Float.NaN, 0, 0, 0.0, false));
         assertThrows(IllegalArgumentException.class, () -> new RegionTickState(
-                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, -1, 0, 0.0));
+                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, -1, 0, 0.0, false));
         assertThrows(IllegalArgumentException.class, () -> new RegionTickState(
-                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, 0, 0, Double.NaN));
+                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, 0, 0, Double.NaN, false));
     }
 
     @Test

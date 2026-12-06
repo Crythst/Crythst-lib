@@ -1,5 +1,6 @@
 package io.mikaple.crythst.integration.minecraft.world;
 
+import io.mikaple.crythst.api.world.RegionMicroPlan;
 import io.mikaple.crythst.api.world.RegionTickSettings;
 
 import java.util.Objects;
@@ -26,6 +27,9 @@ public final class RegionTickControl {
     private boolean steppingThisTick;
     private boolean suspendedThisTick;
     private double rateAccumulator;
+    private RegionMicroPlan microPlan;
+    private long microCursor;
+    private boolean visualize;
 
     public boolean frozen() {
         return frozen;
@@ -171,11 +175,76 @@ public final class RegionTickControl {
                 .withMaxChunksPerTick(Integer.MAX_VALUE);
     }
 
+    /** Whether a micro-timing plan is currently active. */
+    public boolean microEnabled() {
+        return microPlan != null;
+    }
+
+    /** Active micro plan, or {@code null} when the region uses a normal pass. */
+    public RegionMicroPlan microPlan() {
+        return microPlan;
+    }
+
+    /** Enables micro-timing with the given plan. */
+    public void enableMicro(RegionMicroPlan plan) {
+        microPlan = Objects.requireNonNull(plan, "plan");
+    }
+
+    /** Disables micro-timing; the next normal pass resumes. */
+    public void disableMicro() {
+        microPlan = null;
+    }
+
+    /** Resets the micro-step cursor to zero without changing the plan. */
+    public void resetMicro() {
+        microCursor = 0L;
+    }
+
+    /** Absolute micro-step counter. */
+    public long microCursor() {
+        return microCursor;
+    }
+
+    /** Current micro-step, reduced modulo the plan cycle. */
+    public int currentMicroStep() {
+        final RegionMicroPlan plan = microPlan;
+        return plan == null ? 0 : (int) Math.floorMod(microCursor, plan.subSteps());
+    }
+
+    /**
+     * Returns the current micro-step and advances the cursor by one.
+     *
+     * @throws IllegalStateException when micro-timing is not enabled
+     */
+    public int takeMicroStep() {
+        final RegionMicroPlan plan = microPlan;
+        if (plan == null) {
+            throw new IllegalStateException("micro-timing is not enabled");
+        }
+        final int step = (int) Math.floorMod(microCursor, plan.subSteps());
+        microCursor++;
+        return step;
+    }
+
+    /** Whether this region's entities are drawn as colored glass blocks. */
+    public boolean visualize() {
+        return visualize;
+    }
+
+    /** Enables or disables the colored glass-block entity overlay. */
+    public void visualize(boolean value) {
+        visualize = value;
+    }
+
     /** One-line diagnostic for {@code /regiontick ... query}. */
     public String describe() {
         return "freeze=" + frozen
                 + " rate=" + String.format(java.util.Locale.ROOT, "%.2f", rate)
                 + " sprintTicks=" + sprintTicks
-                + " stepTicks=" + stepTicks;
+                + " stepTicks=" + stepTicks
+                + " micro=" + (microPlan == null
+                ? "off"
+                : ("step=" + currentMicroStep() + " " + microPlan.describe()))
+                + " visualize=" + visualize;
     }
 }

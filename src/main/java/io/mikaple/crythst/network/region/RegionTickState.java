@@ -15,6 +15,10 @@ import java.util.Objects;
  *
  * <p>Bounds are inclusive and use the same WN-ES + optional Y convention as
  * {@link RegionBounds}. A missing Y range means the region matches every Y.</p>
+ *
+ * <p>{@code visualize} is a diagnostic flag: when true the client draws every
+ * entity inside the region as a translucent colored glass block. It never
+ * changes authoritative world state.</p>
  */
 public record RegionTickState(
         String name,
@@ -24,7 +28,8 @@ public record RegionTickState(
         float rate,
         int sprintTicks,
         int stepTicks,
-        double animationTicks
+        double animationTicks,
+        boolean visualize
 ) {
     public RegionTickState {
         name = WorldRegion.validateName(name);
@@ -71,6 +76,7 @@ public record RegionTickState(
                 && bounds.equals(other.bounds)
                 && enabled == other.enabled
                 && frozen == other.frozen
-                && Float.compare(rate, other.rate) == 0;
+                && Float.compare(rate, other.rate) == 0
+                && visualize == other.visualize;
     }
 }

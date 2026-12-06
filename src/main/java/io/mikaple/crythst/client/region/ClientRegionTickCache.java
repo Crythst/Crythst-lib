@@ -167,6 +167,42 @@ public final class ClientRegionTickCache {
         return level != null && isFrozenAt(level.dimension().identifier(), x, y, z);
     }
 
+    /** Whether any cached region currently requests the glass-block overlay. */
+    public synchronized boolean hasVisualizedRegions() {
+        for (Entry entry : entries.values()) {
+            if (entry.state.enabled() && entry.state.visualize()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether a position is inside an enabled region that requests the overlay. */
+    public synchronized boolean isVisualizedAt(Identifier dimension,
+                                               double x, double y, double z) {
+        if (dimension == null) {
+            return false;
+        }
+        final int blockX = floor(x);
+        final int blockY = floor(y);
+        final int blockZ = floor(z);
+        for (Entry entry : entries.values()) {
+            if (entry.key.dimension().equals(dimension)
+                    && entry.state.enabled()
+                    && entry.state.visualize()
+                    && entry.state.contains(blockX, blockY, blockZ)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Runtime overload for the visualization query. */
+    public boolean isVisualizedAt(Level level, double x, double y, double z) {
+        return level != null
+                && isVisualizedAt(level.dimension().identifier(), x, y, z);
+    }
+
     /**
      * Predicted animation ticks at a position, or {@link Double#NaN} when no
      * region applies or the region is an identity (vanilla-speed, unfrozen)

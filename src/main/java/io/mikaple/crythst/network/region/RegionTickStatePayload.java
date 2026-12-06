@@ -93,6 +93,7 @@ public record RegionTickStatePayload(
             buf.writeVarInt(region.sprintTicks());
             buf.writeVarInt(region.stepTicks());
             buf.writeDouble(region.animationTicks());
+            buf.writeBoolean(region.visualize());
         }
     }
 
@@ -129,10 +130,12 @@ public record RegionTickStatePayload(
                 final int sprintTicks = buf.readVarInt();
                 final int stepTicks = buf.readVarInt();
                 final double animationTicks = buf.readDouble();
+                final boolean visualize = buf.readBoolean();
                 regions.add(new RegionTickState(
                         name,
                         new RegionBounds(west, north, east, south, minY, maxY, hasYRange),
-                        enabled, frozen, rate, sprintTicks, stepTicks, animationTicks));
+                        enabled, frozen, rate, sprintTicks, stepTicks, animationTicks,
+                        visualize));
             }
             return new RegionTickStatePayload(
                     version, sequence, fullSnapshot, dimension, serverGameTime, regions);

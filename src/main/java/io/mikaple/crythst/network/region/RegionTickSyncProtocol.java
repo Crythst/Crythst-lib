@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class RegionTickSyncProtocol {
     /** Current wire version. */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
     /** Hard cap on regions in one payload. */
     public static final int MAX_REGIONS_PER_PAYLOAD = 4096;
     /** Matches {@code WorldRegion.MAX_NAME_LENGTH}. */

@@ -1,10 +1,12 @@
 package io.mikaple.crythst.integration.minecraft.world;
 
+import io.mikaple.crythst.api.world.RegionMicroPlan;
 import io.mikaple.crythst.api.world.RegionTickSettings;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RegionTickControlTest {
@@ -90,5 +92,36 @@ class RegionTickControlTest {
         assertTrue(settings.autoTick());
         assertTrue(settings.randomTicks());
         assertEquals(Integer.MAX_VALUE, settings.maxChunksPerTick());
+    }
+
+    @Test
+    void microStepsAdvanceAndWrapThroughThePlan() {
+        final RegionTickControl control = new RegionTickControl();
+        assertFalse(control.microEnabled());
+        control.enableMicro(RegionMicroPlan.defaults());
+        assertTrue(control.microEnabled());
+        assertEquals(0, control.currentMicroStep());
+        assertEquals(0, control.takeMicroStep());
+        assertEquals(1, control.currentMicroStep());
+        assertEquals(1, control.takeMicroStep());
+        assertEquals(2, control.takeMicroStep());
+        assertEquals(3, control.takeMicroStep());
+        // Cycle wrapped back to the start.
+        assertEquals(0, control.takeMicroStep());
+        assertEquals(5L, control.microCursor());
+        control.resetMicro();
+        assertEquals(0L, control.microCursor());
+        control.disableMicro();
+        assertFalse(control.microEnabled());
+        assertThrows(IllegalStateException.class, control::takeMicroStep);
+    }
+
+    @Test
+    void visualizationIsOffByDefaultAndDescribed() {
+        final RegionTickControl control = new RegionTickControl();
+        assertFalse(control.visualize());
+        control.visualize(true);
+        assertTrue(control.visualize());
+        assertTrue(control.describe().contains("visualize=true"));
     }
 }

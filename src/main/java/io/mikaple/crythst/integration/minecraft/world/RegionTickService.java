@@ -79,6 +79,12 @@ public final class RegionTickService {
             final RegionTickControl control = runtime.tickControl(region.name());
             if (control.frozen()) {
                 if (control.stepTicks() > 0) {
+                    if (control.microEnabled()) {
+                        // Micro mode advances one slice at END_LEVEL_TICK.
+                        // Unfreezing the whole vanilla tick here would defeat
+                        // the sub-tick ordering.
+                        continue;
+                    }
                     control.beginStepTick();
                     control.consumeStep();
                 }
@@ -104,6 +110,13 @@ public final class RegionTickService {
             if (control.steppingThisTick()) {
                 // The vanilla level tick already ran the requested step pass.
                 control.endStepTick();
+                continue;
+            }
+            if (control.frozen() && control.microEnabled() && control.stepTicks() > 0) {
+                // Micro mode: consume one requested step and run only the
+                // phases scheduled for this sub-tick.
+                control.consumeStep();
+                microStepNow(runtime, region);
                 continue;
             }
             final boolean suspended = control.suspendedThisTick();
@@ -150,6 +163,16 @@ public final class RegionTickService {
         final int budget = (int) Math.min(totalChunks, settings.maxChunksPerTick());
         final int speed = Math.max(0, randomTickSpeed);
         final WorldRuntime.RegionClock clock = runtime.clock(region.name());
+        final RegionTickControl control = runtime.tickControl(registered.name());
+
+        if (control.microEnabled()) {
+            // Manual passes in micro mode advance exactly one sub-tick.
+            final RegionMicroExecutor.MicroResult micro =
+                    executeMicroStep(runtime, registered, control, speed);
+            return new TickResult(registered.name(), micro.randomChunks(), budget, speed,
+                    budget < totalChunks, micro.unloadedChunks(), micro.summary(),
+                    micro.startedNanos());
+        }
 
         if (!settings.hasExecutableWork() || budget <= 0) {
             runtime.setClock(registered.name(),
@@ -186,6 +209,39 @@ public final class RegionTickService {
                 : "no executable tick kind (randomTicks is disabled)";
         return new TickResult(registered.name(), ticked, budget, speed,
                 budget < totalChunks, unloaded, note, started);
+    }
+
+    /** Whether {@code /regiontick micro step} is allowed for a region. */
+    public static RegionMicroExecutor.MicroResult microStepNow(WorldRuntime runtime,
+                                                               WorldRegion region) {
+        Objects.requireNonNull(runtime, "runtime");
+        Objects.requireNonNull(region, "region");
+        final ServerLevel level = runtime.level();
+        if (level.getServer() != null && !level.getServer().isSameThread()) {
+            throw new IllegalStateException("region micro-steps must run on the server thread");
+        }
+        final WorldRegion registered = runtime.region(region.name()).orElseThrow(
+                () -> new IllegalArgumentException("region is not registered: " + region.name()));
+        final RegionTickControl control = runtime.tickControl(registered.name());
+        if (!control.microEnabled()) {
+            throw new IllegalStateException("region " + registered.name()
+                    + " has no micro plan; use /regiontick " + registered.name()
+                    + " micro on");
+        }
+        return executeMicroStep(runtime, registered, control,
+                randomTickSpeed(level));
+    }
+
+    private static RegionMicroExecutor.MicroResult executeMicroStep(
+            WorldRuntime runtime, WorldRegion region, RegionTickControl control,
+            int randomTickSpeed) {
+        final WorldRuntime.RegionClock clock = runtime.clock(region.name());
+        final int step = control.takeMicroStep();
+        final RegionMicroExecutor.MicroResult result = RegionMicroExecutor.execute(
+                runtime, region, control, step, randomTickSpeed, clock.chunkCursor());
+        runtime.setClock(region.name(), new WorldRuntime.RegionClock(
+                runtime.level().getGameTime(), result.nextCursor()));
+        return result;
     }
 
     /** Reads the level's {@code randomTickSpeed} game rule. */
