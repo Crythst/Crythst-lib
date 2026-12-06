@@ -1,6 +1,8 @@
 package io.mikaple.crythst.mixin.world;
 
 import io.mikaple.crythst.integration.minecraft.world.RegionTickHooks;
+import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateKind;
+import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.material.Fluid;
@@ -18,6 +20,8 @@ public abstract class ServerLevelTickFluidMixin {
     private void crythst$delayFrozenFluid(BlockPos pos, Fluid fluid, CallbackInfo callback) {
         final ServerLevel level = (ServerLevel) (Object) this;
         if (!RegionTickHooks.isFrozen(level, pos)) {
+            BlockUpdateRecorder.recordScheduled(level, BlockUpdateKind.SCHEDULED_FLUID,
+                    pos, fluid);
             return;
         }
         level.getFluidTicks().schedule(new ScheduledTick<>(

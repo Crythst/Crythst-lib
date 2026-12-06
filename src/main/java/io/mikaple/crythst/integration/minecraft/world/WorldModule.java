@@ -47,6 +47,8 @@ public final class WorldModule {
 
         RegionTickService.register();
         RegionGlassMarkerService.register();
+        io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder
+                .register();
 
         ServerLevelEvents.LOAD.register((server, level) -> {
             if (!CrythstModules.isEnabled(CrythstModule.WORLD_RUNTIME)) {

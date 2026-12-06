@@ -10,6 +10,8 @@
     "boundary.ServerLevelBoundaryMixin",
     "boundary.SignalGetterBoundaryMixin",
     "ChunkAccessBlockEntityAccessor",
+    "CollectingNeighborUpdaterMixin",
+    "DisplayInvoker",
     "ai.GroundPathNavigationMixin",
     "ai.MobMixin",
     "ai.PathNavigationMixin",
