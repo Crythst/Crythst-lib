@@ -12,6 +12,7 @@ import io.mikaple.crythst.api.world.RegionMicroPlan;
 import io.mikaple.crythst.api.world.RegionTickPhase;
 import io.mikaple.crythst.api.world.RegionTickSchedule;
 import io.mikaple.crythst.api.world.WorldRegion;
+import io.mikaple.crythst.integration.fabric.network.BlockMicroServerNetworking;
 import io.mikaple.crythst.integration.fabric.network.RegionTickSync;
 import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateEvent;
 import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
@@ -151,7 +152,17 @@ public final class RegionTickCommand {
                                         .then(Commands.argument("count",
                                                         IntegerArgumentType.integer(1, 256))
                                                 .executes(RegionTickCommand::blockMicroStep))
-                                        .executes(context -> blockMicroStep(context, 1))))
+                                        .executes(context -> blockMicroStep(context, 1)))
+                                .then(Commands.literal("back")
+                                        .then(Commands.argument("count",
+                                                        IntegerArgumentType.integer(1, 256))
+                                                .executes(RegionTickCommand::blockMicroBack))
+                                        .executes(context -> blockMicroStep(context, -1)))
+                                .then(Commands.literal("jump")
+                                        .then(Commands.argument("row",
+                                                        IntegerArgumentType.integer(
+                                                                0, BlockUpdateRecorder.MAX_ROWS - 1))
+                                                .executes(RegionTickCommand::blockMicroJump))))
                         .then(Commands.literal("visualize")
                                 .then(Commands.literal("on")
                                         .executes(context -> visualize(context, true)))
@@ -273,11 +284,11 @@ public final class RegionTickCommand {
         final WorldRegion region = enabledRegion(context);
         final ServerLevel level = runtime.level();
         BlockUpdateRecorder.begin(level, region);
+        BlockMicroServerNetworking.broadcast(level);
         source(context).sendSuccess(() -> Component.literal(
                 "Block micro recording started for " + region.name()
-                        + " | freeze with /tick freeze or /regiontick " + region.name()
-                        + " freeze, then use /regiontick " + region.name()
-                        + " blockmicro step"), true);
+                        + " | region frozen automatically; use step/back/jump; "
+                        + "stop restores the previous freeze"), true);
         return 1;
     }
 
@@ -288,10 +299,13 @@ public final class RegionTickCommand {
         final ServerLevel level = runtime.level();
         BlockUpdateRecorder.stop(level);
         final BlockUpdateRecorder.Status status = BlockUpdateRecorder.status(level);
+        BlockMicroServerNetworking.broadcast(level);
         source(context).sendSuccess(() -> Component.literal(
                 "Block micro recording stopped for " + region.name()
-                        + " | ticks=" + status.tickCount()
-                        + " events=" + status.totalEvents()), true);
+                        + " | rows=" + status.totalRows()
+                        + " seen=" + status.seen()
+                        + " stored=" + status.stored()
+                        + " autoFrozenRegion=" + status.autoFrozenRegion()), true);
         return 1;
     }
 
@@ -300,6 +314,7 @@ public final class RegionTickCommand {
         final WorldRuntime runtime = runtime(context);
         final WorldRegion region = region(context);
         BlockUpdateRecorder.clear(runtime.level());
+        BlockMicroServerNetworking.broadcast(runtime.level());
         source(context).sendSuccess(() -> Component.literal(
                 "Cleared block micro session for " + region.name()), true);
         return 1;
@@ -313,8 +328,10 @@ public final class RegionTickCommand {
         source(context).sendSuccess(() -> Component.literal(
                 "Block micro " + region.name()
                         + " recording=" + status.recording()
-                        + " ticks=" + status.tickCount()
-                        + " events=" + status.totalEvents()
+                        + " rows=" + status.totalRows()
+                        + " cursor=" + status.cursor()
+                        + " seen=" + status.seen()
+                        + " stored=" + status.stored()
                         + " truncatedTicks=" + status.truncatedTickCount()), false);
         if (!status.sessionActive()) {
             source(context).sendSuccess(() -> Component.literal(
@@ -323,17 +340,16 @@ public final class RegionTickCommand {
             return 1;
         }
         source(context).sendSuccess(() -> Component.literal(
-                "  cursorTick=" + (status.cursorTick() == null ? "none" : status.cursorTick())
-                        + " cursorIndex=" + status.cursorIndex()
-                        + " firstTick=" + (status.firstTick() == null ? "none" : status.firstTick())
-                        + " lastTick=" + (status.lastTick() == null ? "none" : status.lastTick())),
-                false);
+                "  current=" + (status.current() == null
+                        ? "none" : status.current().describe())), false);
         source(context).sendSuccess(() -> Component.literal(
-                "  last=" + (status.lastEvent() == null
-                        ? "none" : status.lastEvent().describe())), false);
+                "  next=" + (status.next() == null
+                        ? "none" : status.next().describe())), false);
         source(context).sendSuccess(() -> Component.literal(
-                "  next=" + (status.nextEvent() == null
-                        ? "none" : status.nextEvent().describe())), false);
+                "  firstTick=" + (status.firstTick() == null ? "none" : status.firstTick())
+                        + " lastTick=" + (status.lastTick() == null ? "none" : status.lastTick())
+                        + " autoFrozenRegion=" + status.autoFrozenRegion()
+                        + " | step/back/jump; stop restores the previous freeze"), false);
         return 1;
     }
 
@@ -342,7 +358,19 @@ public final class RegionTickCommand {
         return blockMicroStep(context, IntegerArgumentType.getInteger(context, "count"));
     }
 
-    private static int blockMicroStep(CommandContext<CommandSourceStack> context, int count)
+    private static int blockMicroBack(CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        return blockMicroStep(context, -IntegerArgumentType.getInteger(context, "count"));
+    }
+
+    private static int blockMicroJump(CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        final int row = IntegerArgumentType.getInteger(context, "row");
+        return blockMicroFeedback(context, BlockUpdateRecorder.jump(
+                runtime(context).level(), row));
+    }
+
+    private static int blockMicroStep(CommandContext<CommandSourceStack> context, int delta)
             throws CommandSyntaxException {
         final WorldRuntime runtime = runtime(context);
         final WorldRegion region = enabledRegion(context);
@@ -352,35 +380,36 @@ public final class RegionTickCommand {
                 && level.getServer().tickRateManager().isFrozen();
         if (!frozen && !control.frozen()) {
             throw new SimpleCommandExceptionType(Component.literal(
-                    "Freeze the server (/tick freeze) or region (/regiontick "
-                            + region.name() + " freeze) before blockmicro step")).create();
+                    "Region " + region.name() + " is not frozen; use /regiontick "
+                            + region.name() + " blockmicro start (auto-freezes) or freeze it first"))
+                    .create();
         }
-        final BlockUpdateRecorder.StepResult result = BlockUpdateRecorder.step(level, count);
+        return blockMicroFeedback(context, BlockUpdateRecorder.step(level, delta));
+    }
+
+    private static int blockMicroFeedback(CommandContext<CommandSourceStack> context,
+                                          BlockUpdateRecorder.StepResult result)
+            throws CommandSyntaxException {
         if (!result.recording()) {
             throw new SimpleCommandExceptionType(Component.literal(
-                    "No block micro session; use /regiontick " + region.name()
-                            + " blockmicro start")).create();
+                    "No block micro session; use /regiontick <region> blockmicro start"))
+                    .create();
         }
-        if (result.stepped() == 0) {
+        if (result.event() != null) {
+            final BlockUpdateEvent event = result.event();
             source(context).sendSuccess(() -> Component.literal(
-                    result.advancedTick()
-                            ? "Block micro: advanced one game tick; run step again to inspect it"
-                            : "Block micro: no recorded updates and no tick could be advanced"),
-                    true);
-            return 0;
+                    "Block micro [" + (result.cursor() + 1) + "/" + result.totalRows() + "] "
+                            + event.describe()), false);
+        } else if (result.advancedTick()) {
+            source(context).sendSuccess(() -> Component.literal(
+                    "Block micro: advanced one game tick; run step again to inspect it"), true);
+        } else {
+            source(context).sendSuccess(() -> Component.literal(
+                    "Block micro: cursor " + (result.cursor() < 0 ? "before start" : "at end")
+                            + " (" + result.totalRows() + " rows)"), false);
         }
-        for (BlockUpdateEvent event : result.events()) {
-            source(context).sendSuccess(() -> Component.literal(
-                    "Block micro step " + event.describe()), false);
-        }
-        if (result.advancedTick()) {
-            source(context).sendSuccess(() -> Component.literal(
-                    "Block micro: history exhausted; advanced one game tick. Run step again."), true);
-        } else if (result.atEnd()) {
-            source(context).sendSuccess(() -> Component.literal(
-                    "Block micro: end of recorded history."), false);
-        }
-        return result.stepped();
+        BlockMicroServerNetworking.broadcast(runtime(context).level());
+        return 1;
     }
 
     private static int microOn(CommandContext<CommandSourceStack> context)

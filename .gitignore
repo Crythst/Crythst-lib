@@ -24,3 +24,6 @@ __pycache__/
 
 # Local native/secret overrides
 local.properties
+
+# Cloned reference/source caches
+cache/

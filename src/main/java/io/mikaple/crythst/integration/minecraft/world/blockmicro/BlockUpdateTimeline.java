@@ -54,8 +54,14 @@ public final class BlockUpdateTimeline {
         return bounds;
     }
 
-    /** Opens a tick; any still-open tick is finalised first. */
+    /** Opens a tick; a tick with the same game time stays open and appends. */
     public void beginTick(long gameTime) {
+        if (openTick != null && openTick == gameTime) {
+            // Pre-tick updates (for example while the server is frozen) and the
+            // level tick itself share the same game time. Keep one continuous
+            // ordered list instead of finalising the pre-tick part.
+            return;
+        }
         if (openTick != null) {
             endTick();
         }
@@ -82,13 +88,23 @@ public final class BlockUpdateTimeline {
         return true;
     }
 
-    /** Finalises the open tick. */
+    /** Finalises the open tick, merging events recorded after an earlier close. */
     public void endTick() {
         if (openTick == null) {
             return;
         }
         if (!openEvents.isEmpty()) {
-            ticks.put(openTick, openEvents);
+            final List<BlockUpdateEvent> existing = ticks.get(openTick);
+            if (existing == null) {
+                ticks.put(openTick, openEvents);
+            } else {
+                final int base = existing.size();
+                for (int i = 0; i < openEvents.size(); i++) {
+                    final BlockUpdateEvent event = openEvents.get(i);
+                    existing.add(new BlockUpdateEvent(openTick, base + i, event.kind(),
+                            event.pos(), event.source(), event.subject()));
+                }
+            }
         }
         openTick = null;
         openEvents = null;

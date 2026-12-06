@@ -87,6 +87,37 @@ class BlockUpdateTimelineTest {
         assertNull(timeline.openTick());
     }
 
+    @Test
+    void sameGameTimeStaysOneContinuousTick() {
+        final BlockUpdateTimeline timeline = new BlockUpdateTimeline(BOUNDS);
+        timeline.beginTick(70L);
+        timeline.record(BlockUpdateKind.NEIGHBOR, pos(1, 1, 1), null, "a");
+        // START_LEVEL_TICK for the same game time must not finalise the
+        // pre-tick list.
+        timeline.beginTick(70L);
+        timeline.record(BlockUpdateKind.NEIGHBOR, pos(2, 2, 2), null, "b");
+        timeline.endTick();
+        assertEquals(2, timeline.eventCount(70L));
+        assertEquals(0, timeline.event(70L, 0).sequence());
+        assertEquals(1, timeline.event(70L, 1).sequence());
+    }
+
+    @Test
+    void updatesAfterEndAreMergedBackIntoTheSameTick() {
+        final BlockUpdateTimeline timeline = new BlockUpdateTimeline(BOUNDS);
+        timeline.beginTick(80L);
+        timeline.record(BlockUpdateKind.NEIGHBOR, pos(1, 1, 1), null, "a");
+        timeline.endTick();
+        // A command or player action can update blocks between ticks; it must
+        // join the same game time rather than overwrite or disappear.
+        timeline.beginTick(80L);
+        timeline.record(BlockUpdateKind.NEIGHBOR, pos(2, 2, 2), null, "b");
+        timeline.endTick();
+        assertEquals(2, timeline.eventCount(80L));
+        assertEquals(0, timeline.event(80L, 0).sequence());
+        assertEquals(1, timeline.event(80L, 1).sequence());
+    }
+
     private static BlockPos pos(int x, int y, int z) {
         return new BlockPos(x, y, z);
     }

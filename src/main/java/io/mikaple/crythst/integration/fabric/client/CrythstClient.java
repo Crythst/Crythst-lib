@@ -2,6 +2,9 @@ package io.mikaple.crythst.integration.fabric.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.mikaple.crythst.Crythst;
+import io.mikaple.crythst.client.blockmicro.BlockMicroClientNetworking;
+import io.mikaple.crythst.client.blockmicro.BlockMicroKeys;
+import io.mikaple.crythst.client.blockmicro.BlockMicroScreen;
 import io.mikaple.crythst.client.render.block.SpecialBlockRenderManager;
 import io.mikaple.crythst.client.render.structure.batch.BatchedStructureRenderer;
 import io.mikaple.crythst.client.render.item.CrythstItemSpecialRenderers;
@@ -39,6 +42,7 @@ public final class CrythstClient implements ClientModInitializer {
         ClientStructureInteraction.register();
         StructureSync.registerClient();
         RegionTickSync.registerClient();
+        BlockMicroClientNetworking.register();
         PortalRenderer.register();
         ClientTickEvents.END_CLIENT_TICK.register(ClientPhysicsView::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -48,6 +52,19 @@ public final class CrythstClient implements ClientModInitializer {
                     client.player.sendOverlayMessage(Component.literal(
                             "Crythst solid blocks " + (enabled ? "enabled" : "disabled")));
                 }
+            }
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (BlockMicroKeys.OPEN.consumeClick()) {
+                if (client.player != null) {
+                    client.setScreenAndShow(new BlockMicroScreen());
+                }
+            }
+            while (BlockMicroKeys.BACK.consumeClick()) {
+                BlockMicroClientNetworking.step(-1);
+            }
+            while (BlockMicroKeys.FORWARD.consumeClick()) {
+                BlockMicroClientNetworking.step(1);
             }
         });
         LevelRenderEvents.BEFORE_GIZMOS.register(StructureBlockRenderer::render);

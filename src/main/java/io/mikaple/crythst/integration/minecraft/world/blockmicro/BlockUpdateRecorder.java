@@ -14,6 +14,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.material.Fluid;
 
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,11 +29,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * {@link BlockUpdateTimeline}. Stepping is a replay over that recorded order and
  * spawns glass markers so consecutive updates are visually distinguishable.</p>
  *
- * <p>Stepping requires the server ({@code /tick freeze}) or the region to be
- * frozen. When the recorded history is exhausted, a step requests exactly one
- * more game tick; the next step consumes the first event of that tick.</p>
+ * <p>{@code blockmicro start} freezes the <em>region</em> (not the server) and
+ * remembers whether it did so; stopping or clearing restores the previous
+ * freeze state. Stepping uses the region step path when the region is frozen,
+ * or exactly one vanilla tick when the whole server is frozen.</p>
  */
 public final class BlockUpdateRecorder {
+    /** Hard cap on rows exposed to the client timeline. */
+    public static final int MAX_ROWS = 4096;
+
     private static final AtomicBoolean REGISTERED = new AtomicBoolean();
     private static final Map<ServerLevel, State> LEVELS = new IdentityHashMap<>();
 
@@ -52,17 +57,25 @@ public final class BlockUpdateRecorder {
         Crythst.LOGGER.info("Crythst block micro-timing recorder registered");
     }
 
-    /** Starts a fresh recording session for one region. */
+    /** Starts a fresh recording session for one region and freezes that region. */
     public static void begin(ServerLevel level, WorldRegion region) {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(region, "region");
         final State state = LEVELS.computeIfAbsent(level, ignored -> new State());
+        restoreFreeze(level, state);
         BlockMicroMarkerService.clear(level);
         state.timeline = new BlockUpdateTimeline(region.bounds());
         state.regionName = region.name();
         state.recording = true;
-        state.cursorTick = Long.MIN_VALUE;
-        state.cursorIndex = -1;
+        state.cursor = -1;
+        state.seen = 0L;
+        state.stored = 0L;
+
+        final RegionTickControl control = WorldRuntime.get(level).tickControl(region.name());
+        state.unfreezeOnStop = !control.frozen();
+        if (state.unfreezeOnStop) {
+            control.freeze();
+        }
         // The command runs inside a tick; begin it now so the rest of this tick
         // is recorded even though START_LEVEL_TICK already passed.
         state.timeline.beginTick(level.getGameTime());
@@ -78,12 +91,14 @@ public final class BlockUpdateRecorder {
             state.timeline.endTick();
         }
         state.recording = false;
+        restoreFreeze(level, state);
     }
 
     /** Drops the session, history and visual markers. */
     public static void clear(ServerLevel level) {
         final State state = LEVELS.remove(level);
         if (state != null) {
+            restoreFreeze(level, state);
             state.timeline = null;
             state.recording = false;
         }
@@ -96,6 +111,21 @@ public final class BlockUpdateRecorder {
         return state != null && state.recording && state.timeline != null;
     }
 
+    /** Active session region name, or {@code null}. */
+    public static String activeRegion(ServerLevel level) {
+        final State state = LEVELS.get(level);
+        return state == null ? null : state.regionName;
+    }
+
+    /** Flat recorded events in vanilla order, capped at {@link #MAX_ROWS}. */
+    public static List<BlockUpdateEvent> flatten(ServerLevel level) {
+        final State state = LEVELS.get(level);
+        if (state == null || state.timeline == null) {
+            return List.of();
+        }
+        return flatten(state.timeline);
+    }
+
     /** Records one observed neighbour/shape update. */
     public static void record(Level level, BlockUpdateKind kind, BlockPos pos,
                               BlockPos source, Object subject) {
@@ -106,13 +136,93 @@ public final class BlockUpdateRecorder {
         if (state == null || !state.recording || state.timeline == null) {
             return;
         }
-        state.timeline.record(kind, pos, source, subject);
+        state.seen++;
+        if (state.timeline.openTick() == null) {
+            // Updates can happen between level ticks (commands, player
+            // placement, redstone while frozen). Keep them under the current
+            // game time instead of dropping them.
+            state.timeline.beginTick(serverLevel.getGameTime());
+        }
+        if (state.timeline.record(kind, pos, source, subject)) {
+            state.stored++;
+        }
     }
 
     /** Records one scheduled block/fluid tick execution. */
     public static void recordScheduled(ServerLevel level, BlockUpdateKind kind,
                                        BlockPos pos, Object subject) {
         record(level, kind, pos, null, subject);
+    }
+
+    /**
+     * Steps the cursor by {@code delta} rows and visualises the new event.
+     * Forward movement at the end of the history requests one extra game tick.
+     */
+    public static StepResult step(ServerLevel level, int delta) {
+        final State state = LEVELS.get(level);
+        if (state == null || state.timeline == null) {
+            return StepResult.notRecording();
+        }
+        final List<BlockUpdateEvent> events = flatten(state.timeline);
+        final int total = events.size();
+        if (state.cursor >= total) {
+            state.cursor = total - 1;
+        }
+        if (delta > 0) {
+            if (state.cursor >= total - 1) {
+                final boolean advanced = advanceTick(level, state);
+                return new StepResult(true, null, advanced, true,
+                        state.regionName, state.cursor, total);
+            }
+            state.cursor = Math.min(total - 1, state.cursor + delta);
+        } else if (delta < 0) {
+            state.cursor = Math.max(-1, state.cursor + delta);
+        }
+        return result(level, state, events, false);
+    }
+
+    /** Moves the cursor to an absolute row. */
+    public static StepResult jump(ServerLevel level, int row) {
+        final State state = LEVELS.get(level);
+        if (state == null || state.timeline == null) {
+            return StepResult.notRecording();
+        }
+        final List<BlockUpdateEvent> events = flatten(state.timeline);
+        state.cursor = Math.max(-1, Math.min(events.size() - 1, row));
+        return result(level, state, events, false);
+    }
+
+    private static StepResult result(ServerLevel level, State state,
+                                     List<BlockUpdateEvent> events, boolean advanced) {
+        final int total = events.size();
+        final BlockUpdateEvent event = state.cursor >= 0 && state.cursor < total
+                ? events.get(state.cursor) : null;
+        if (event != null) {
+            BlockMicroMarkerService.show(level, event);
+        }
+        return new StepResult(true, event, advanced, state.cursor >= total - 1,
+                state.regionName, state.cursor, total);
+    }
+
+    /** Immutable diagnostic snapshot. */
+    public static Status status(ServerLevel level) {
+        final State state = LEVELS.get(level);
+        if (state == null || state.timeline == null) {
+            return new Status(false, null, false, 0, -1, 0L, 0L,
+                    null, null, null, null, 0, false);
+        }
+        final List<BlockUpdateEvent> events = flatten(state.timeline);
+        if (state.cursor >= events.size()) {
+            state.cursor = events.size() - 1;
+        }
+        final BlockUpdateEvent current = state.cursor >= 0 && state.cursor < events.size()
+                ? events.get(state.cursor) : null;
+        final BlockUpdateEvent next = state.cursor + 1 < events.size()
+                ? events.get(state.cursor + 1) : null;
+        return new Status(state.recording, state.regionName, true,
+                events.size(), state.cursor, state.seen, state.stored,
+                current, next, state.timeline.firstTick(), state.timeline.lastTick(),
+                state.timeline.truncatedTickCount(), state.unfreezeOnStop);
     }
 
     private static void beginTick(ServerLevel level) {
@@ -129,95 +239,20 @@ public final class BlockUpdateRecorder {
         }
     }
 
-    /**
-     * Steps up to {@code count} recorded events, visualising each one.
-     *
-     * <p>When the history is exhausted and the server or region is frozen, one
-     * extra game tick is requested. The events of that tick become available on
-     * the next step call.</p>
-     */
-    public static StepResult step(ServerLevel level, int count) {
-        final State state = LEVELS.get(level);
-        if (state == null || state.timeline == null) {
-            return StepResult.notRecording();
-        }
-        final java.util.List<BlockUpdateEvent> events = new java.util.ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            final BlockUpdateEvent event = takeNext(state);
-            if (event == null) {
-                break;
+    private static List<BlockUpdateEvent> flatten(BlockUpdateTimeline timeline) {
+        final List<BlockUpdateEvent> events = new ArrayList<>();
+        Long tick = timeline.firstTick();
+        while (tick != null && events.size() < MAX_ROWS) {
+            final int count = timeline.eventCount(tick);
+            for (int i = 0; i < count && events.size() < MAX_ROWS; i++) {
+                final BlockUpdateEvent event = timeline.event(tick, i);
+                if (event != null) {
+                    events.add(event);
+                }
             }
-            BlockMicroMarkerService.show(level, event);
-            events.add(event);
+            tick = timeline.nextTick(tick);
         }
-        boolean advanced = false;
-        boolean atEnd = peekNext(state) == null;
-        if (events.size() < count && atEnd) {
-            advanced = advanceTick(level, state);
-            atEnd = peekNext(state) == null;
-        }
-        return new StepResult(true, List.copyOf(events), advanced, atEnd,
-                state.regionName, cursorTick(state), state.cursorIndex);
-    }
-
-    /** Immutable diagnostic snapshot. */
-    public static Status status(ServerLevel level) {
-        final State state = LEVELS.get(level);
-        if (state == null || state.timeline == null) {
-            return new Status(false, null, false, 0, 0, null, -1,
-                    null, null, null, null, 0);
-        }
-        final Long cursorTick = cursorTick(state);
-        final BlockUpdateEvent last = cursorTick == null
-                ? null : state.timeline.event(cursorTick, state.cursorIndex);
-        return new Status(state.recording, state.regionName, true,
-                state.timeline.tickCount(), state.timeline.totalEvents(),
-                cursorTick, state.cursorIndex, last, peekNext(state),
-                state.timeline.firstTick(), state.timeline.lastTick(),
-                state.timeline.truncatedTickCount());
-    }
-
-    private static BlockUpdateEvent takeNext(State state) {
-        final BlockUpdateTimeline timeline = state.timeline;
-        if (timeline == null) {
-            return null;
-        }
-        if (state.cursorTick == Long.MIN_VALUE) {
-            final Long first = timeline.firstTick();
-            if (first == null) {
-                return null;
-            }
-            state.cursorTick = first;
-            state.cursorIndex = 0;
-            return timeline.event(first, 0);
-        }
-        if (state.cursorIndex + 1 < timeline.eventCount(state.cursorTick)) {
-            state.cursorIndex++;
-            return timeline.event(state.cursorTick, state.cursorIndex);
-        }
-        final Long next = timeline.nextTick(state.cursorTick);
-        if (next == null) {
-            return null;
-        }
-        state.cursorTick = next;
-        state.cursorIndex = 0;
-        return timeline.event(next, 0);
-    }
-
-    private static BlockUpdateEvent peekNext(State state) {
-        final BlockUpdateTimeline timeline = state.timeline;
-        if (timeline == null) {
-            return null;
-        }
-        if (state.cursorTick == Long.MIN_VALUE) {
-            final Long first = timeline.firstTick();
-            return first == null ? null : timeline.event(first, 0);
-        }
-        if (state.cursorIndex + 1 < timeline.eventCount(state.cursorTick)) {
-            return timeline.event(state.cursorTick, state.cursorIndex + 1);
-        }
-        final Long next = timeline.nextTick(state.cursorTick);
-        return next == null ? null : timeline.event(next, 0);
+        return events;
     }
 
     private static boolean advanceTick(ServerLevel level, State state) {
@@ -237,12 +272,15 @@ public final class BlockUpdateRecorder {
         return false;
     }
 
-    private static Long cursorTick(State state) {
-        return state.cursorTick == Long.MIN_VALUE ? null : state.cursorTick;
+    private static void restoreFreeze(ServerLevel level, State state) {
+        if (state.unfreezeOnStop && state.regionName != null) {
+            WorldRuntime.get(level).tickControl(state.regionName).unfreeze();
+        }
+        state.unfreezeOnStop = false;
     }
 
     private static void clearAll() {
-        for (ServerLevel level : java.util.List.copyOf(LEVELS.keySet())) {
+        for (ServerLevel level : List.copyOf(LEVELS.keySet())) {
             clear(level);
         }
     }
@@ -251,40 +289,28 @@ public final class BlockUpdateRecorder {
         private BlockUpdateTimeline timeline;
         private String regionName;
         private boolean recording;
-        private long cursorTick = Long.MIN_VALUE;
-        private int cursorIndex = -1;
+        private boolean unfreezeOnStop;
+        private int cursor = -1;
+        private long seen;
+        private long stored;
     }
 
     /**
-     * Result of one step command.
+     * Result of one step/jump.
      *
      * @param recording     whether a session exists
-     * @param events        events consumed by this step, in order
+     * @param event         event at the new cursor, or {@code null}
      * @param advancedTick  whether one extra game tick was requested
-     * @param atEnd         whether no further recorded event is pending
+     * @param atEnd         whether the cursor is on the last recorded row
      * @param regionName    active region
-     * @param cursorTick    tick of the last consumed event
-     * @param cursorIndex   index of the last consumed event
+     * @param cursor        flat row cursor, -1 before the first event
+     * @param totalRows     recorded rows visible to the timeline
      */
-    public record StepResult(boolean recording, List<BlockUpdateEvent> events,
+    public record StepResult(boolean recording, BlockUpdateEvent event,
                              boolean advancedTick, boolean atEnd, String regionName,
-                             Long cursorTick, int cursorIndex) {
-        public StepResult {
-            events = List.copyOf(events);
-        }
-
-        /** Number of events consumed. */
-        public int stepped() {
-            return events.size();
-        }
-
-        /** Last consumed event, or {@code null}. */
-        public BlockUpdateEvent lastEvent() {
-            return events.isEmpty() ? null : events.get(events.size() - 1);
-        }
-
+                             int cursor, int totalRows) {
         static StepResult notRecording() {
-            return new StepResult(false, List.of(), false, true, null, null, -1);
+            return new StepResult(false, null, false, true, null, -1, 0);
         }
     }
 
@@ -292,8 +318,9 @@ public final class BlockUpdateRecorder {
      * Diagnostic snapshot used by {@code /regiontick ... blockmicro query}.
      */
     public record Status(boolean recording, String regionName, boolean sessionActive,
-                         int tickCount, int totalEvents, Long cursorTick, int cursorIndex,
-                         BlockUpdateEvent lastEvent, BlockUpdateEvent nextEvent,
-                         Long firstTick, Long lastTick, int truncatedTickCount) {
+                         int totalRows, int cursor, long seen, long stored,
+                         BlockUpdateEvent current, BlockUpdateEvent next,
+                         Long firstTick, Long lastTick, int truncatedTickCount,
+                         boolean autoFrozenRegion) {
     }
 }
