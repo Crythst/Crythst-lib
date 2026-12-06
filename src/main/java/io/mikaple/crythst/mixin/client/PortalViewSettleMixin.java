@@ -10,44 +10,37 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.entity.Entity;
-import org.joml.Quaterniond;
 import org.joml.Quaternionf;
-import org.joml.Vector3d;
-import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Applies {@link PortalViewSettle}: the camera keeps the roll a crossing hands
- * it, then spins upright over {@link PortalViewSettle#DURATION_NANOS}.
+ * Applies {@link PortalViewSettle}: after a crossing the camera keeps the pose it
+ * had and eases onto the pose vanilla computed, over a fixed time.
  *
  * <p>Yaw and pitch cannot carry roll, so vanilla renders every frame with world
- * up. A crossing between openings with different orientations therefore levels
- * the picture the instant it happens. This left-multiplies the vanilla
- * orientation by a rotation <em>about the view axis</em>:</p>
+ * up; a crossing between differently oriented openings would otherwise level the
+ * picture the instant it happens, and the aim adjustment the roll-avoidance search
+ * makes would arrive as a one-frame jerk. Replacing {@code state.orientation} with
+ * the blend removes both: the first frame after the crossing is exactly the
+ * pre-crossing view, and every crossing takes the same visible time.</p>
  *
- * <pre>
- * orientation' = R(forward, roll * weight) * vanillaOrientation
- * </pre>
- *
- * <p>Because the axis is the view direction, the forward vector — and therefore
- * what the player aims at — is unchanged; only the picture rolls. The rotation
- * is composed from {@code Camera#rotation()} rather than from
- * {@code state#orientation} so nested extraction cannot stack it twice.</p>
- *
- * <p>Directional gravity already owns the camera's up vector (see
- * {@code CameraGravityMixin}, which runs on the same injection point), and the
- * portal destination extraction temporarily re-aims the real camera, so both
- * cases are skipped.</p>
+ * <p>The blend target is the orientation vanilla computed for this very frame, so
+ * mouse input during the hand-over is included rather than fought. The blend start
+ * is sampled by {@code PortalTraversalCameraMixin} from the camera pose of the
+ * last rendered frame. Directional gravity already owns the camera's up vector
+ * (see {@code CameraGravityMixin}, which injects at the same point), and the portal
+ * destination extraction temporarily re-aims the real camera, so both cases are
+ * skipped.</p>
  */
 @Mixin(Camera.class)
 public abstract class PortalViewSettleMixin {
     @Inject(method = "extractRenderState", at = @At("RETURN"))
-    private void crythst$settleViewRoll(CameraRenderState state,
-                                        DeltaTracker deltaTracker,
-                                        CallbackInfo ci) {
+    private void crythst$handOverTheView(CameraRenderState state,
+                                         DeltaTracker deltaTracker,
+                                         CallbackInfo ci) {
         if (PortalRenderManager.isDestinationExtracting()) {
             return;
         }
@@ -57,7 +50,7 @@ public abstract class PortalViewSettleMixin {
             return;
         }
         // With directional gravity the gravity frame defines the camera's up;
-        // a portal roll on top of it would fight that frame.
+        // a portal hand-over on top of it would fight that frame.
         if (PlayerGravity.hasDirectionalGravity(player)) {
             return;
         }
@@ -69,25 +62,16 @@ public abstract class PortalViewSettleMixin {
         if (settle == null) {
             return;
         }
-        final Quaternionf vanillaOrientation =
-                new Quaternionf(((Camera) (Object) this).rotation());
-        // The roll is measured against the up vanilla is already rendering with,
-        // not world up: a floor-portal exit looks straight up, where world up
-        // projects onto the view axis and the angle would be undefined.
-        final Vector3f vanillaUp = vanillaOrientation.transform(new Vector3f(0.0f, 1.0f, 0.0f));
-        final Quaterniond roll = settle.rotation(System.nanoTime(),
-                new Vector3d(vanillaUp.x, vanillaUp.y, vanillaUp.z), new Quaterniond());
-        if (roll == null) {
+        final Quaternionf vanillaOrientation = new Quaternionf(((Camera) (Object) this).rotation());
+        final Quaternionf blended = settle.orientation(System.nanoTime(),
+                vanillaOrientation, new Quaternionf());
+        if (blended == null) {
             return;
         }
+        state.orientation.set(blended);
 
-        final Quaternionf rotation = new Quaternionf(
-                (float) roll.x, (float) roll.y, (float) roll.z, (float) roll.w);
-        state.orientation.set(rotation.mul(vanillaOrientation));
-
-        // The view direction is untouched, so yRot/xRot and the position stay as
-        // vanilla computed them. Only the roll-dependent view matrix and the
-        // culling frustum have to be rebuilt.
+        // The view direction is no longer exactly vanilla's, so the view matrix
+        // and the culling frustum have to follow the blended orientation.
         final Quaternionf conjugate = state.orientation.conjugate(new Quaternionf());
         state.viewRotationMatrix.rotation(conjugate);
         if (state.cullFrustum != null) {

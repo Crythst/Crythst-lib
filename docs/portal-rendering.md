@@ -185,12 +185,17 @@ Client (`PortalCrossingController`):
   upright, charging 1.1° of aim change per degree of roll saved
   (`PortalRollAvoidance`), so most crossings hand over an aim that needs no spin
   at all; `-Dcrythst.portal.rollAvoidance=false` keeps the raw transformed aim,
-- whatever roll survives that search is spun out at a constant angular rate
-  (`PortalViewSettle`, applied by `PortalViewSettleMixin`; 270°/s by default, so
-  a quarter turn takes 0.33 s and a half turn 0.67 s, and
-  `-Dcrythst.portal.settleSpeed=` overrides it). The rotation is about the view
-  axis, so the forward direction and the crosshair never move, and two openings
-  with the same orientation produce no spin,
+- the camera pose is then handed over, not cut: the pose of the last pre-crossing
+  frame is mapped through the link and eased onto the pose vanilla computes over a
+  fixed 300 ms (`PortalViewSettle`, applied by `PortalViewSettleMixin`;
+  `-Dcrythst.portal.settleDuration=` overrides the time in milliseconds). The start
+  pose is the one the opening was rendered from, so the first post-crossing frame
+  continues the picture that was inside the opening instead of rotating away from
+  it; what the blend removes is only what vanilla cannot express — the roll the
+  link implies and the pitch the avoidance search traded for it — and because the
+  duration is fixed every crossing has the same visible process instead of varying
+  with the angle that happened to survive. Poses closer than 1.5° are left alone,
+  and two openings with the same orientation produce no blend at all,
 - no mandatory fade; the legacy fade is opt-in (`-Dcrythst.portal.fade=true`).
 
 After predicting, the client sends a small `crythst:portal_traversal` intent

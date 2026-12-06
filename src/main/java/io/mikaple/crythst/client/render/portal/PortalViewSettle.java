@@ -2,104 +2,120 @@ package io.mikaple.crythst.client.render.portal;
 
 import io.mikaple.crythst.integration.portal.PortalTransform;
 import org.joml.Quaterniond;
+import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
 /**
- * One-shot camera roll that settles the view back to upright after a crossing.
+ * Hands the camera from the orientation it had before a crossing onto the
+ * orientation the crossing gives it, over a fixed time.
  *
  * <p>Yaw and pitch cannot carry roll, so a crossing between openings with
- * different orientations (a wall portal linked to a floor portal, for example)
- * hands the player a view direction but no roll. Vanilla always renders with its
- * own up vector, which means the picture is "corrected" the instant the crossing
- * happens. {@code Portal}'s behaviour is the opposite: you come out of the
- * opening still rotated with it, and the view swings upright from there.</p>
+ * different orientations hands the player a view direction but no roll; vanilla
+ * renders with its own up vector and the picture is corrected the instant the
+ * crossing happens. Portal 2 never does that: it keeps the orientation the
+ * player had and decays a punch onto the new one. This class does the same in
+ * quaternion space — the first frame after the crossing renders the pose the
+ * camera had just before it, and the picture eases onto the new pose over
+ * {@link #DEFAULT_DURATION_NANOS} (300 ms, {@code -Dcrythst.portal.settleDuration}
+ * in milliseconds overrides it).</p>
  *
- * <p>The settle keeps the roll the openings imply — the entry up carried through
- * the portal, {@code transform.transformDirection(0, 1, 0)} — and decays it to
- * zero at a constant angular rate, {@link #degreesPerSecond()} (default 270°/s,
- * overridable with {@code -Dcrythst.portal.settleSpeed=}). A quarter turn takes
- * 0.33 s and a half turn 0.67 s, so the spin feels the same every time instead
- * of dragging when the roll happens to be large. Because the rotation is about
- * the view axis, the forward direction — and therefore what the player is
- * aiming at — never changes; only the picture spins.</p>
+ * <p>A fixed duration is the point: with an angle-driven speed a crossing that
+ * leaves no roll flashes past in a single frame while one that leaves a quarter
+ * turn takes visibly longer. Here every crossing that changes the orientation at
+ * all takes the same time, and a crossing that does not change it (two openings
+ * with the same orientation) starts nothing.</p>
  *
- * <p>The roll is measured against the camera's <em>own</em> up rather than world
- * up: exiting a floor portal leaves the view pointing straight up, where world
- * up projects onto the view axis and the angle would be undefined. The settled
- * up comes from the vanilla orientation, so it is always well defined. It is
- * sampled on the first frame, which is when the total angle — and therefore the
- * duration — becomes known.</p>
+ * <p>The start pose is the camera orientation of the last rendered frame, mapped
+ * through the crossing. That is exactly the pose the portal opening was rendered
+ * from, so the first post-crossing frame continues the picture that was inside
+ * the opening instead of rotating away from it. The end pose is whatever
+ * orientation vanilla computes for the current frame (including the aim the
+ * roll-avoidance search picked), so mouse input during the hand-over is included
+ * rather than fought, and the only thing the blend removes is what vanilla cannot
+ * express: the roll the link implies, plus the pitch the avoidance search traded
+ * for it. {@link #remember(Quaternionfc)} is called every frame from
+ * {@code Camera#update}.</p>
  *
- * <p>Pure math: no Minecraft types, so the rate and the axis maths are unit
- * tested without a client.</p>
+ * <p>Pure math apart from the remembered pose: no Minecraft types, so the blend
+ * is unit tested without a client.</p>
  */
 public final class PortalViewSettle {
-    /** Angular rate of the settle, in degrees per second. */
-    public static final double DEFAULT_DEGREES_PER_SECOND = 270.0;
+    /** How long a hand-over takes. */
+    public static final long DEFAULT_DURATION_NANOS = 300_000_000L;
 
-    /** Upper bound so a degenerate angle can never spin for seconds. */
-    static final long MAX_DURATION_NANOS = 2_000_000_000L;
+    /** Upper bound for the configurable duration. */
+    static final long MAX_DURATION_NANOS = 1_000_000_000L;
+
+    /** Orientations closer than this are treated as identical and not blended. */
+    static final float MIN_ANGLE_RADIANS = (float) Math.toRadians(1.5);
 
     private static final double EPSILON_SQUARED = 1.0e-9;
 
     private static PortalViewSettle current;
+    private static final Quaternionf remembered = new Quaternionf();
+    private static boolean haveRemembered;
 
-    private final Vector3d forward;
-    private final Vector3d portalUp;
+    private final Quaternionf from;
     private final long startNanos;
-    private double roll;
-    private long beginNanos;
     private long endNanos = -1L;
+    private float angle = Float.NaN;
 
-    private PortalViewSettle(Vector3d forward, Vector3d portalUp, long startNanos) {
-        this.forward = forward;
-        this.portalUp = portalUp;
+    private PortalViewSettle(Quaternionf from, long startNanos) {
+        this.from = from;
         this.startNanos = startNanos;
-        this.beginNanos = startNanos;
     }
 
-    public static double degreesPerSecond() {
-        final String configured = System.getProperty("crythst.portal.settleSpeed");
+    /** Configured hand-over duration in nanoseconds. */
+    public static long durationNanos() {
+        final String configured = System.getProperty("crythst.portal.settleDuration");
         if (configured == null || configured.isBlank()) {
-            return DEFAULT_DEGREES_PER_SECOND;
+            return DEFAULT_DURATION_NANOS;
         }
         try {
-            final double speed = Double.parseDouble(configured.trim());
-            return Double.isFinite(speed) && speed > 1.0 ? speed : DEFAULT_DEGREES_PER_SECOND;
+            final double millis = Double.parseDouble(configured.trim());
+            if (!Double.isFinite(millis) || millis <= 0.0) {
+                return DEFAULT_DURATION_NANOS;
+            }
+            return Math.min((long) (millis * 1.0e6), MAX_DURATION_NANOS);
         } catch (NumberFormatException ignored) {
-            return DEFAULT_DEGREES_PER_SECOND;
+            return DEFAULT_DURATION_NANOS;
         }
     }
 
     /**
-     * Starts (or restarts) the settle for a crossing whose entry up is carried
-     * through {@code transform}.
-     *
-     * @param forward the view direction <em>after</em> the crossing, in the
-     *                exit world (i.e. already transformed)
+     * Remembers the camera orientation of the frame being rendered. The next
+     * crossing starts its hand-over from this pose.
      */
-    public static void start(Vector3dc forward, PortalTransform transform) {
-        if (transform == null) {
+    public static void remember(Quaternionfc orientation) {
+        if (orientation == null) {
             return;
         }
-        start(forward, transform.transformDirection(new Vector3d(0.0, 1.0, 0.0)));
+        remembered.set(orientation).normalize();
+        haveRemembered = true;
     }
 
-    /** Starts (or restarts) the settle from an explicit forward and up. */
-    public static void start(Vector3dc forward, Vector3dc portalUp) {
-        if (forward == null || portalUp == null) {
+    /** Starts a hand-over from the last remembered camera pose mapped through the crossing. */
+    public static void startAtExit(PortalTransform transform) {
+        if (!haveRemembered || transform == null) {
             return;
         }
-        final Vector3d f = new Vector3d(forward);
-        if (f.lengthSquared() < EPSILON_SQUARED) {
-            return;
-        }
-        current = new PortalViewSettle(
-                f.normalize(), new Vector3d(portalUp).normalize(), System.nanoTime());
+        final Quaterniond mapped = transform.transformRotation(new Quaterniond(remembered));
+        current = new PortalViewSettle(new Quaternionf(
+                (float) mapped.x, (float) mapped.y, (float) mapped.z, (float) mapped.w),
+                System.nanoTime());
     }
 
-    /** The settle in progress, or {@code null} when the view is already level. */
+    /** Starts a hand-over from an explicit pose. */
+    public static void start(Quaternionfc from) {
+        if (from == null) {
+            return;
+        }
+        current = new PortalViewSettle(new Quaternionf(from).normalize(), System.nanoTime());
+    }
+
+    /** The hand-over in progress, or {@code null} when the view already landed. */
     public static PortalViewSettle current() {
         final PortalViewSettle settle = current;
         if (settle == null) {
@@ -114,11 +130,85 @@ public final class PortalViewSettle {
 
     public static void clear() {
         current = null;
+        remembered.identity();
+        haveRemembered = false;
+    }
+
+    public Quaternionf from() {
+        return new Quaternionf(from);
+    }
+
+    public long startNanos() {
+        return startNanos;
+    }
+
+    /** The angle between the two poses in radians, or NaN until sampled. */
+    public float angle() {
+        return angle;
+    }
+
+    /** How far the hand-over has progressed: 0 at the crossing, 1 when landed. */
+    public float progress(long nowNanos) {
+        if (endNanos < 0L || nowNanos >= endNanos) {
+            return 1.0f;
+        }
+        if (nowNanos <= startNanos) {
+            return 0.0f;
+        }
+        final float t = (float) (nowNanos - startNanos) / (float) (endNanos - startNanos);
+        return t * t * (3.0f - 2.0f * t);
+    }
+
+    public boolean finished(long nowNanos) {
+        return endNanos >= 0L && nowNanos >= endNanos;
+    }
+
+    /**
+     * The orientation to render this frame.
+     *
+     * @param vanilla the orientation vanilla computed for this frame, including
+     *                any mouse input since the crossing
+     * @return {@code dest} set to the blended pose, or {@code null} when the
+     *         hand-over is over or the two poses are effectively the same
+     */
+    public Quaternionf orientation(long nowNanos, Quaternionfc vanilla, Quaternionf dest) {
+        seed(vanilla, nowNanos);
+        if (endNanos >= 0L && nowNanos >= endNanos) {
+            return null;
+        }
+        final float progress = progress(nowNanos);
+        if (progress >= 1.0f) {
+            return null;
+        }
+        return dest.set(from).slerp(vanilla, progress);
+    }
+
+    /**
+     * Fixes the duration from the first sampled end pose; later frames only
+     * advance the blend. A crossing that does not change the orientation ends
+     * immediately.
+     */
+    private void seed(Quaternionfc vanilla, long nowNanos) {
+        if (endNanos >= 0L) {
+            return;
+        }
+        angle = angleBetween(from, vanilla);
+        endNanos = angle < MIN_ANGLE_RADIANS ? nowNanos : nowNanos + durationNanos();
+    }
+
+    /** Angle between two orientations, in radians. */
+    public static float angleBetween(Quaternionfc a, Quaternionfc b) {
+        final double dot = Math.abs(a.x() * b.x() + a.y() * b.y()
+                + a.z() * b.z() + a.w() * b.w());
+        return (float) (2.0 * Math.acos(Math.min(1.0, dot)));
     }
 
     /**
      * Signed angle, about {@code forward}, that carries the camera's settled up
      * onto {@code portalUp}, both projected perpendicular to the view.
+     *
+     * <p>Shared roll definition: the roll-avoidance search measures how much roll
+     * a candidate aim would leave with it.</p>
      *
      * @return the angle in radians, or 0 when either up is parallel to the view
      *         (roll is undefined then)
@@ -147,81 +237,5 @@ public final class PortalViewSettle {
             return null;
         }
         return out.normalize();
-    }
-
-    public Vector3d forward() {
-        return new Vector3d(forward);
-    }
-
-    public Vector3d portalUp() {
-        return new Vector3d(portalUp);
-    }
-
-    public long startNanos() {
-        return startNanos;
-    }
-
-    /** Total roll in radians, or {@link Double#NaN} until the first frame samples it. */
-    public double roll() {
-        return roll;
-    }
-
-    /** How long the spin lasts, or -1 until the angle is known. */
-    public long durationNanos() {
-        return endNanos < 0L ? -1L : endNanos - beginNanos;
-    }
-
-    /** Seeds the angle from the first sampled camera up; later samples keep it. */
-    private void seed(Vector3dc settledUp, long nowNanos) {
-        if (endNanos >= 0L) {
-            return;
-        }
-        roll = rollAngle(forward, settledUp, portalUp);
-        final double radiansPerSecond = Math.toRadians(degreesPerSecond());
-        final long duration = (long) (Math.abs(roll) / radiansPerSecond * 1.0e9);
-        // The spin starts when the first frame samples it, so a settle that is
-        // created but never rendered does not eat into its own duration.
-        beginNanos = nowNanos;
-        endNanos = nowNanos + Math.min(Math.max(1L, duration), MAX_DURATION_NANOS);
-    }
-
-    /** Remaining roll factor: 1 at the crossing, 0 once the view is level. */
-    public float weight(long nowNanos) {
-        if (endNanos < 0L) {
-            return 1.0f;
-        }
-        if (nowNanos >= endNanos) {
-            return 0.0f;
-        }
-        if (nowNanos <= beginNanos) {
-            return 1.0f;
-        }
-        final double t = (double) (nowNanos - beginNanos) / (endNanos - beginNanos);
-        return (float) (1.0 - t * t * (3.0 - 2.0 * t));
-    }
-
-    public boolean finished(long nowNanos) {
-        return endNanos >= 0L && nowNanos >= endNanos;
-    }
-
-    /**
-     * Rotation about this settle's forward by the remaining roll.
-     *
-     * @param settledUp the camera's current up, derived from the vanilla
-     *                  orientation
-     * @return the rotation to left-multiply onto that orientation, or
-     *         {@code null} when the settle is over or has nothing to spin
-     */
-    public Quaterniond rotation(long nowNanos, Vector3dc settledUp, Quaterniond dest) {
-        seed(settledUp, nowNanos);
-        final float weight = weight(nowNanos);
-        if (weight <= 0.0f) {
-            return null;
-        }
-        final double angle = roll * weight;
-        if (Math.abs(angle) < 1.0e-4) {
-            return null;
-        }
-        return dest.rotationAxis(angle, forward.x, forward.y, forward.z);
     }
 }

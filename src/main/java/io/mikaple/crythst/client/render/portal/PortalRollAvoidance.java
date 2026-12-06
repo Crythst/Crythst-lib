@@ -19,13 +19,13 @@ import org.joml.Vector3dc;
  * tiny roll is not bought with a large aim change. Whatever roll survives is
  * then hidden with a decaying punch instead of being animated.</p>
  *
- * <p>This class ports the search only. The roll it removes is exactly the roll
- * {@link PortalViewSettle} would otherwise have to spin out, so crossings that
- * find a level equivalent need no settle at all — usually the case, which is why
- * Portal's camera rarely spins. The chosen aim is the player's new aim (as in
- * Portal 2, where the adjusted angles become {@code pl.v_angle}); the set
- * {@code -Dcrythst.portal.rollAvoidance=false} keeps the raw transformed aim and
- * leaves the whole roll to the settle.</p>
+ * <p>This class ports the search only. The roll it removes is roll the camera
+ * hand-over ({@link PortalViewSettle}) would otherwise carry as a difference
+ * between the pre-crossing pose and the exit pose, so crossings that find a level
+ * equivalent change the pose less and read as milder — usually the case, which is
+ * why Portal's camera rarely ends up rolled. The chosen aim is the player's new
+ * aim (as in Portal 2, where the adjusted angles become {@code pl.v_angle}); the
+ * set {@code -Dcrythst.portal.rollAvoidance=false} keeps the raw transformed aim.</p>
  *
  * <p>Roll is measured against world up projected perpendicular to the view. That
  * is the up vanilla renders with, except when looking straight up or down, where

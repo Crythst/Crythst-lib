@@ -67,11 +67,14 @@
 - [~] 摄像机穿过平面时没有明显跳变；递归看到另一侧至少 1 层。
   - 已实现目标场景离屏捕获（深度 1）；穿门时按 Portal 2 的做法先挑选滚转最小的等效
     朝向（`PortalRollAvoidance`：进出口 pitch 试探 ±5…±50°，每省 1° 滚转容忍 1.1°
-    瞄准偏移，`-Dcrythst.portal.rollAvoidance=false` 可关），剩下的滚转再按固定角速度
-    缓动回正立（`PortalViewSettle`，默认 270°/s，四分之一圈 0.33 s，绕视线轴旋转、
-    准星方向不变，`-Dcrythst.portal.settleSpeed=` 可调），第一人称位置过渡仍待做。
+    瞄准偏移，`-Dcrythst.portal.rollAvoidance=false` 可关），再把相机朝向整体做固定
+    300 ms 的交接（`PortalViewSettle`：起始姿态取穿门前最后一帧的相机姿态并经传送变换
+    映射到出口——也就是门内那张画面所用的姿态，结束姿态取当前帧 vanilla 计算的姿态，
+    四元数 slerp；于是穿门后第一帧接着门内画面，只把 vanilla 表达不了的滚转和规避搜索
+    换来的 pitch 偏移缓缓消掉，且每次穿越的可感时长一致；夹角小于 1.5° 不混合，
+    `-Dcrythst.portal.settleDuration=` 按毫秒调整），第一人称位置过渡仍待做。
   - 穿门判定改为每帧用插值后的眼睛位置扫掠（`PortalCrossingController#frame`），
-    疾跑时也不会先看到开口背面再被传送；同朝向的两个门之间没有滚转可回正。
+    疾跑时也不会先看到开口背面再被传送；同朝向的两个门之间姿态不变，不触发交接。
   - 眼睛距出口平面 10 cm 以内时（`PortalViewCamera.fuseWithMainProjection`）改用主相机
     的普通投影，不再用斜近平面剪切，离开口占满全屏的那一帧与穿门后第一帧画面一致。
 - [~] 物理方块结构可以整体穿过传送门，位姿/速度/角速度连续。

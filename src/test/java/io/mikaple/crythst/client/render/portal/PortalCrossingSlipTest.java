@@ -12,12 +12,13 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.Level;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
 /**
  * The frame-level fallback that finishes a crossing the segment test missed, and
- * the rule that a vertical exit hands over no roll.
+ * the rule that a vertical exit's orientation change is still handed over.
  */
 class PortalCrossingSlipTest {
     @Test
@@ -61,34 +62,26 @@ class PortalCrossingSlipTest {
     }
 
     @Test
-    void aVerticalExitStillHandsOverItsRoll() {
+    void aVerticalExitStillHandsOverItsQuarterTurn() {
         PortalViewSettle.clear();
         // Looking straight down out of a ceiling portal. Vanilla's up is
-        // horizontal here (derived from the yaw), so the roll the opening
-        // implies is fully defined and must not be skipped: this is the common
-        // wall-to-floor case.
+        // horizontal there (derived from the yaw), so the pose vanilla computes
+        // differs from the pre-crossing pose by a quarter turn: it must be
+        // blended, never cut.
         final Vector3d down = new Vector3d(0.0, -1.0, 0.0);
-        PortalViewSettle.start(down, new Vector3d(0.0, 0.0, -1.0));
-        final PortalViewSettle settle = PortalViewSettle.current();
-
-        assertNotNull(settle);
-        assertEquals(-1.0, settle.forward().y, 1.0e-6);
-        // Vanilla up for a straight-down view and the carried portal up are
-        // both horizontal, so the angle is well defined.
         final double roll = PortalViewSettle.rollAngle(
                 down, new Vector3d(1.0, 0.0, 0.0), new Vector3d(0.0, 0.0, -1.0));
-        assertEquals(Math.PI / 2.0, Math.abs(roll), 1.0e-9);
-    }
-
-    @Test
-    void aSlantedExitStillSettles() {
-        PortalViewSettle.clear();
-        final Vector3d slanted = new Vector3d(0.0, 0.5, 0.8660254037844386).normalize();
-        PortalViewSettle.start(slanted, new Vector3d(1.0, 0.0, 0.0));
+        assertEquals(Math.PI / 2.0, Math.abs(roll), 1.0e-9,
+                "the vertical exit implies a quarter turn");
+        final Quaternionf after = new Quaternionf().rotationAxis(
+                (float) roll, 0.0f, -1.0f, 0.0f);
+        PortalViewSettle.start(new Quaternionf());
         final PortalViewSettle settle = PortalViewSettle.current();
 
-        assertNotNull(settle);
-        assertEquals(slanted.z, settle.forward().z, 1.0e-6);
+        assertNotNull(settle, "a vertical exit must still blend");
+        assertNotNull(settle.orientation(settle.startNanos(), after, new Quaternionf()));
+        assertEquals(Math.PI / 2.0, Math.abs(settle.angle()), 1.0e-4);
+        PortalViewSettle.clear();
     }
 
     private static PortalSnapshot wallPortal() {

@@ -1,6 +1,7 @@
 package io.mikaple.crythst.mixin.client;
 
 import io.mikaple.crythst.client.render.portal.PortalCrossingController;
+import io.mikaple.crythst.client.render.portal.PortalViewSettle;
 import io.mikaple.crythst.integration.minecraft.PlayerGravity;
 import io.mikaple.crythst.integration.portal.PortalTransform;
 import net.minecraft.client.Camera;
@@ -29,6 +30,9 @@ public abstract class PortalTraversalCameraMixin {
         if (camera != minecraft.gameRenderer.mainCamera() || player == null) {
             return;
         }
+        // The pose of the frame being rendered becomes the start of a hand-over
+        // if the eye crosses the plane during this frame.
+        PortalViewSettle.remember(camera.rotation());
         final float partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
         final Vec3 eye = player.getEyePosition(partialTick);
         PortalCrossingController.frame(player, eye);

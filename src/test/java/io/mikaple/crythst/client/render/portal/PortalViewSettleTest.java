@@ -8,24 +8,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.mikaple.crythst.integration.portal.PortalPlane;
 import io.mikaple.crythst.integration.portal.PortalTransform;
 import org.joml.Quaterniond;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * The roll settle keeps the orientation a crossing hands the player and spins it
- * upright at a constant angular rate, without ever changing the view direction.
+ * The hand-over keeps the camera pose of the last pre-crossing frame and eases it
+ * onto the pose vanilla computes over a fixed time, so a crossing is never a
+ * one-frame jump and every crossing takes the same visible time.
  */
 class PortalViewSettleTest {
     private static final Vector3d WORLD_UP = new Vector3d(0.0, 1.0, 0.0);
     private static final Vector3d FORWARD = new Vector3d(0.0, 0.0, 1.0);
-    private static final double DEGREES_PER_SECOND = 270.0;
+    private static final float HALF_TURN_Y = (float) Math.PI;
 
     @AfterEach
     void clearSettle() {
         PortalViewSettle.clear();
-        System.clearProperty("crythst.portal.settleSpeed");
+        System.clearProperty("crythst.portal.settleDuration");
     }
+
+    // ---- roll definition (shared with the roll-avoidance search) ----
 
     @Test
     void anOpeningThatKeepsWorldUpNeedsNoRoll() {
@@ -47,159 +51,152 @@ class PortalViewSettleTest {
     }
 
     @Test
-    void theFullRollTurnsTheSettledUpOntoThePortalUp() {
-        PortalViewSettle.start(FORWARD, new Vector3d(1.0, 0.0, 0.0));
-        final PortalViewSettle settle = PortalViewSettle.current();
-
-        assertNotNull(settle);
-        final Quaterniond rotation = settle.rotation(settle.startNanos(), WORLD_UP, new Quaterniond());
-
-        assertNotNull(rotation);
-        final Vector3d rotatedUp = rotation.transform(new Vector3d(WORLD_UP), new Vector3d());
-        assertEquals(1.0, rotatedUp.x, 1.0e-6);
-        assertEquals(0.0, rotatedUp.y, 1.0e-6);
-        assertEquals(0.0, rotatedUp.z, 1.0e-6);
-    }
-
-    @Test
-    void theRotationNeverTouchesTheViewDirection() {
-        PortalViewSettle.start(
-                new Vector3d(0.0, 0.0, 1.0).normalize(),
-                new Vector3d(1.0, 1.0, 0.0).normalize());
-        final PortalViewSettle settle = PortalViewSettle.current();
-
-        assertNotNull(settle);
-        final Quaterniond rotation = settle.rotation(settle.startNanos(), WORLD_UP, new Quaterniond());
-
-        assertNotNull(rotation);
-        final Vector3d forward = rotation.transform(new Vector3d(FORWARD), new Vector3d());
-        assertEquals(0.0, forward.x, 1.0e-6);
-        assertEquals(0.0, forward.y, 1.0e-6);
-        assertEquals(1.0, forward.z, 1.0e-6);
-    }
-
-    @Test
-    void aQuarterTurnLastsAsLongAsTheConfiguredRateNeeds() {
-        PortalViewSettle.start(FORWARD, new Vector3d(1.0, 0.0, 0.0));
-        final PortalViewSettle settle = PortalViewSettle.current();
-
-        assertNotNull(settle);
-        assertTrue(settle.durationNanos() < 0L, "duration is unknown before the first frame");
-        settle.rotation(settle.startNanos(), WORLD_UP, new Quaterniond());
-
-        assertEquals(90.0 / DEGREES_PER_SECOND * 1.0e9, settle.durationNanos(), 1.0e6);
-    }
-
-    @Test
-    void aHalfTurnTakesTwiceAsLongAsAQuarterTurn() {
-        PortalViewSettle.start(FORWARD, new Vector3d(1.0, 0.0, 0.0));
-        final PortalViewSettle quarter = PortalViewSettle.current();
-        assertNotNull(quarter);
-        quarter.rotation(quarter.startNanos(), WORLD_UP, new Quaterniond());
-        final long quarterNanos = quarter.durationNanos();
-
-        PortalViewSettle.clear();
-        PortalViewSettle.start(FORWARD, new Vector3d(0.0, -1.0, 0.0));
-        final PortalViewSettle half = PortalViewSettle.current();
-        assertNotNull(half);
-        half.rotation(half.startNanos(), WORLD_UP, new Quaterniond());
-
-        assertEquals(2.0 * quarterNanos, half.durationNanos(), 1.0e6);
-    }
-
-    @Test
-    void theRateCanBeOverridden() {
-        System.setProperty("crythst.portal.settleSpeed", "540");
-        PortalViewSettle.start(FORWARD, new Vector3d(1.0, 0.0, 0.0));
-        final PortalViewSettle settle = PortalViewSettle.current();
-
-        assertNotNull(settle);
-        settle.rotation(settle.startNanos(), WORLD_UP, new Quaterniond());
-
-        assertEquals(90.0 / 540.0 * 1.0e9, settle.durationNanos(), 1.0e6);
-        assertEquals(540.0, PortalViewSettle.degreesPerSecond(), 1.0e-9);
-    }
-
-    @Test
-    void weightStartsAtOneAndDecaysWithSmoothstep() {
-        final long start = 1_000_000_000L;
-        PortalViewSettle.start(FORWARD, new Vector3d(1.0, 0.0, 0.0));
-        final PortalViewSettle settle = PortalViewSettle.current();
-
-        assertNotNull(settle);
-        // Seed the angle at a known instant so the curve is deterministic.
-        settle.rotation(start, WORLD_UP, new Quaterniond());
-        final long duration = settle.durationNanos();
-
-        assertEquals(1.0f, settle.weight(start), 1.0e-6);
-        assertEquals(0.5f, settle.weight(start + duration / 2), 1.0e-6);
-        assertEquals(0.0f, settle.weight(start + duration), 1.0e-6);
-        assertTrue(settle.finished(start + duration));
-        assertNull(settle.rotation(start + duration, WORLD_UP, new Quaterniond()));
-    }
-
-    @Test
-    void aLookStraightUpStillSettlesBecauseTheSettledUpIsTheCameraUp() {
-        final Vector3d straightUp = new Vector3d(0.0, 1.0, 0.0);
-        // Vanilla's up for a vertical view is derived from the yaw.
-        final Vector3d cameraUp = new Vector3d(1.0, 0.0, 0.0);
-        final Vector3d portalUp = new Vector3d(0.0, 0.0, -1.0);
-
-        final double roll = PortalViewSettle.rollAngle(straightUp, cameraUp, portalUp);
-
-        assertEquals(Math.PI / 2.0, Math.abs(roll), 1.0e-9);
-    }
-
-    @Test
     void worldUpIsNotUsedWhenTheViewIsParallelToIt() {
-        // Sanity check for why the angle takes an explicit settled up: world up
-        // projects to nothing here, so the calculation must fall back.
         assertEquals(0.0, PortalViewSettle.rollAngle(
                 new Vector3d(0.0, 1.0, 0.0), WORLD_UP, new Vector3d(0.0, 0.0, -1.0)), 1.0e-9);
     }
 
+    // ---- hand-over ----
+
     @Test
-    void aWallToFloorCrossingProducesASettleThatSpinsThePicture() {
-        // Wall portal facing +Z, floor portal facing +Y with +X as its up.
+    void anUnchangedPoseLandsImmediately() {
+        final Quaternionf pose = new Quaternionf().rotationY(0.4f);
+        PortalViewSettle.start(pose);
+        final PortalViewSettle settle = PortalViewSettle.current();
+
+        assertNotNull(settle);
+        assertNull(settle.orientation(settle.startNanos(), pose, new Quaternionf()),
+                "a crossing that keeps the pose must not blend");
+        assertTrue(settle.finished(settle.startNanos()));
+    }
+
+    @Test
+    void theFirstFrameRendersThePreCrossingPose() {
+        final Quaternionf from = new Quaternionf().rotationY(0.2f);
+        final Quaternionf vanilla = new Quaternionf().rotationY(0.2f + HALF_TURN_Y);
+        PortalViewSettle.start(from);
+        final PortalViewSettle settle = PortalViewSettle.current();
+
+        assertNotNull(settle);
+        final Quaternionf blended = settle.orientation(settle.startNanos(), vanilla, new Quaternionf());
+
+        assertNotNull(blended, "a real pose change must blend");
+        assertEquals(1.0, Math.abs(blended.dot(from)), 1.0e-5,
+                "the frame at the crossing must be exactly the pose the camera had");
+    }
+
+    @Test
+    void theBlendEndsAfterTheConfiguredDuration() {
+        System.setProperty("crythst.portal.settleDuration", "100");
+        final Quaternionf from = new Quaternionf();
+        final Quaternionf vanilla = new Quaternionf().rotationY(HALF_TURN_Y);
+        PortalViewSettle.start(from);
+        final PortalViewSettle settle = PortalViewSettle.current();
+        assertNotNull(settle);
+        final long start = settle.startNanos();
+
+        assertNotNull(settle.orientation(start, vanilla, new Quaternionf()));
+        assertNotNull(settle.orientation(start + 50_000_000L, vanilla, new Quaternionf()));
+        assertEquals(0.5f, settle.progress(start + 50_000_000L), 0.02f);
+        assertNull(settle.orientation(start + 100_000_000L, vanilla, new Quaternionf()));
+        assertTrue(settle.finished(start + 100_000_000L));
+    }
+
+    @Test
+    void progressRunsFromZeroToOneWithSmoothstep() {
+        final Quaternionf vanilla = new Quaternionf().rotationY(HALF_TURN_Y);
+        PortalViewSettle.start(new Quaternionf());
+        final PortalViewSettle settle = PortalViewSettle.current();
+        assertNotNull(settle);
+        final long start = settle.startNanos();
+
+        settle.orientation(start, vanilla, new Quaternionf());
+        assertEquals(0.0f, settle.progress(start), 1.0e-6);
+        assertEquals(0.5f, settle.progress(start + PortalViewSettle.DEFAULT_DURATION_NANOS / 2), 0.01f);
+        assertEquals(1.0f, settle.progress(start + PortalViewSettle.DEFAULT_DURATION_NANOS), 1.0e-6);
+    }
+
+    @Test
+    void theBlendTakesTheShortWayRound() {
+        // 350 degrees is a 10 degree turn the other way; the blend must not take
+        // the long road through 350 degrees.
+        final Quaternionf vanilla = new Quaternionf().rotationY((float) Math.toRadians(350.0));
+        PortalViewSettle.start(new Quaternionf());
+        final PortalViewSettle settle = PortalViewSettle.current();
+        assertNotNull(settle);
+        final long start = settle.startNanos();
+
+        // Seed with the first frame so the angle and the duration are known.
+        assertNotNull(settle.orientation(start, vanilla, new Quaternionf()));
+        assertEquals(Math.toRadians(10.0), settle.angle(), 1.0e-4);
+        final Quaternionf blended = settle.orientation(
+                start + PortalViewSettle.DEFAULT_DURATION_NANOS / 2, vanilla, new Quaternionf());
+
+        assertNotNull(blended);
+        assertEquals(Math.toRadians(5.0), PortalViewSettle.angleBetween(blended, new Quaternionf()), 1.0e-3);
+        assertEquals(PortalViewSettle.angleBetween(blended, vanilla),
+                PortalViewSettle.angleBetween(blended, new Quaternionf()), 1.0e-3,
+                "half way must be equally far from both poses");
+    }
+
+    @Test
+    void angleBetweenMeasuresAQuarterTurn() {
+        final Quaternionf a = new Quaternionf();
+        final Quaternionf b = new Quaternionf().rotationY((float) (Math.PI / 2.0));
+
+        assertEquals(Math.PI / 2.0, PortalViewSettle.angleBetween(a, b), 1.0e-4);
+    }
+
+    @Test
+    void theDurationCanBeOverridden() {
+        System.setProperty("crythst.portal.settleDuration", "120");
+
+        assertEquals(120_000_000L, PortalViewSettle.durationNanos());
+    }
+
+    @Test
+    void anInvalidDurationFallsBackToTheDefault() {
+        System.setProperty("crythst.portal.settleDuration", "-4");
+
+        assertEquals(PortalViewSettle.DEFAULT_DURATION_NANOS, PortalViewSettle.durationNanos());
+    }
+
+    @Test
+    void theHandOverStartsAtTheMappedPreCrossingPose() {
+        final PortalTransform transform = wallToFloor();
+        final Quaternionf before = new Quaternionf();
+        PortalViewSettle.remember(before);
+
+        PortalViewSettle.startAtExit(transform);
+        final PortalViewSettle settle = PortalViewSettle.current();
+
+        assertNotNull(settle);
+        final Quaterniond mapped = transform.transformRotation(new Quaterniond(before));
+        final Quaternionf expected = new Quaternionf(
+                (float) mapped.x, (float) mapped.y, (float) mapped.z, (float) mapped.w);
+        assertEquals(1.0, Math.abs(settle.from().dot(expected)), 1.0e-5,
+                "the start pose must be the one the opening was rendered from");
+        assertTrue(Math.abs(settle.from().dot(before)) < 0.99,
+                "the unmapped entry pose would rotate the camera away from the opening");
+    }
+
+    @Test
+    void clearingForgetsTheRememberedPose() {
+        PortalViewSettle.remember(new Quaternionf().rotationY(0.7f));
+        PortalViewSettle.clear();
+
+        PortalViewSettle.startAtExit(wallToFloor());
+
+        assertNull(PortalViewSettle.current(), "without a remembered pose there is nothing to blend");
+    }
+
+    private static PortalTransform wallToFloor() {
         final PortalPlane wall = new PortalPlane(
                 new Vector3d(0.0, 64.0, 0.0), new Vector3d(0.0, 0.0, 1.0),
                 new Vector3d(1.0, 0.0, 0.0), 2.0, 3.0);
         final PortalPlane floor = new PortalPlane(
                 new Vector3d(8.0, 60.0, 0.0), new Vector3d(0.0, 1.0, 0.0),
                 new Vector3d(1.0, 0.0, 0.0), 2.0, 3.0);
-        final PortalTransform transform = PortalTransform.between(wall, floor);
-
-        final Vector3d mappedForward = transform.transformDirection(new Vector3d(0.0, 0.0, 1.0));
-        final Vector3d carriedUp = transform.transformDirection(new Vector3d(0.0, 1.0, 0.0));
-
-        PortalViewSettle.start(mappedForward, transform);
-        final PortalViewSettle settle = PortalViewSettle.current();
-
-        assertNotNull(settle);
-        // The settle must follow the crossing exactly: forward through the
-        // portal, up carried through the portal.
-        assertEquals(mappedForward.x, settle.forward().x, 1.0e-6);
-        assertEquals(mappedForward.y, settle.forward().y, 1.0e-6);
-        assertEquals(mappedForward.z, settle.forward().z, 1.0e-6);
-        assertEquals(1.0, carriedUp.dot(settle.portalUp()), 1.0e-6);
-        // Vanilla would render this exit upright; the settle keeps the roll the
-        // floor opening implies instead.
-        final Vector3d cameraUp = new Vector3d(0.0, 0.0, 1.0);
-        final Quaterniond rotation = settle.rotation(
-                settle.startNanos(), cameraUp, new Quaterniond());
-        assertNotNull(rotation);
-        assertTrue(Math.abs(settle.roll()) > 1.0e-3, "the exit roll must be non-zero");
-    }
-
-    @Test
-    void startReplacesAnEarlierSettle() {
-        PortalViewSettle.start(FORWARD, WORLD_UP);
-        final PortalViewSettle first = PortalViewSettle.current();
-        PortalViewSettle.start(new Vector3d(0.0, 0.0, -1.0), new Vector3d(1.0, 0.0, 0.0));
-        final PortalViewSettle second = PortalViewSettle.current();
-
-        assertNotNull(first);
-        assertNotNull(second);
-        assertEquals(-1.0, second.forward().z, 1.0e-6);
+        return PortalTransform.between(wall, floor);
     }
 }

@@ -240,15 +240,14 @@ public final class PortalCrossingController {
         player.setPos(feet.x, feet.y, feet.z);
         player.setYRot(rotation[0]);
         player.setXRot(rotation[1]);
-        // Only the roll the search could not remove is animated; with the aim
-        // already near upright this is usually nothing at all.
-        PortalViewSettle.start(PortalTransform.viewDirection(rotation[0], rotation[1]), transform);
+        // Start from the pose the portal opening was rendered from (the
+        // pre-crossing pose mapped through the link), then ease onto the aim
+        // vanilla computes. That keeps the first post-crossing frame continuous
+        // with the picture inside the opening and absorbs the aim adjustment.
+        PortalViewSettle.startAtExit(transform);
         if (Boolean.getBoolean("crythst.portal.trace")) {
-            final Vector3d up = transform.transformDirection(new Vector3d(0.0, 1.0, 0.0));
-            LOGGER.info("Crythst portal settle started: portal='{}' exitUp=({}, {}, {}) "
-                            + "pitchAdjust={} residualRoll={}deg",
-                    portal.name(), fmt(up.x), fmt(up.y), fmt(up.z),
-                    fmt(view.pitchOffset()), fmt(Math.toDegrees(view.residualRoll())));
+            LOGGER.info("Crythst portal hand-over started: portal='{}' pitchAdjust={} residualRoll={}deg",
+                    portal.name(), fmt(view.pitchOffset()), fmt(Math.toDegrees(view.residualRoll())));
         }
         player.setDeltaMovement(velocity.x, velocity.y, velocity.z);
         player.setOldPosAndRot(toVec(previousFeet),
