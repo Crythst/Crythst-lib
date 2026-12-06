@@ -25,6 +25,14 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 /**
  * Common Fabric entrypoint.
  */
@@ -48,7 +56,9 @@ public final class CrythstFabric implements ModInitializer {
         CrythstModules.install(CrythstModule.WORLDGEN, WorldGenModule::register);
         // Blueprint parsing is stateless; activation only gates its commands.
         CrythstModules.install(CrythstModule.BLUEPRINT, () -> { });
-        CrythstModules.initializeDefaults(FabricLoader.getInstance().isDevelopmentEnvironment());
+        applyConfiguredModules();
+        CrythstModules.initializeDefaults(FabricLoader.getInstance().isDevelopmentEnvironment()
+                || Boolean.getBoolean("crythst.development"));
         StructurePersistence.register();
         CreateCompat.register();
         StructureSync.registerCommon();
@@ -73,5 +83,49 @@ public final class CrythstFabric implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> MinecraftPhysics.closeAll());
 
         Crythst.LOGGER.info("Crythst initialised (backend available: {})", MinecraftPhysics.available());
+    }
+
+    /**
+     * Requests modules from two opt-in sources before defaults are applied:
+     * the {@code -Dcrythst.modules=world_runtime,...} system property and the
+     * {@code /crythst/dev-modules.txt} classpath marker used by the dev jar.
+     *
+     * <p>This lets a development artifact enable a subset of optional modules
+     * in a production launch without switching on every module.</p>
+     */
+    private static void applyConfiguredModules() {
+        final Set<String> ids = new LinkedHashSet<>();
+        final String property = System.getProperty("crythst.modules");
+        if (property != null) {
+            for (String part : property.split(",")) {
+                ids.add(part);
+            }
+        }
+        final URL marker = CrythstFabric.class.getResource("/crythst/dev-modules.txt");
+        if (marker != null) {
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(marker.openStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    final String trimmed = line.strip();
+                    if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                        ids.add(trimmed);
+                    }
+                }
+            } catch (IOException error) {
+                Crythst.LOGGER.warn("Could not read /crythst/dev-modules.txt", error);
+            }
+        }
+        for (String id : ids) {
+            final String trimmed = id == null ? "" : id.strip();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            try {
+                CrythstModules.enable(trimmed);
+            } catch (IllegalArgumentException error) {
+                Crythst.LOGGER.warn("Ignoring unknown Crythst module '{}'", trimmed);
+            }
+        }
     }
 }

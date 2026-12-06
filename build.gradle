@@ -182,6 +182,24 @@ jar {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
+// Development artifact: same content as the release jar plus a classpath
+// marker that asks CrythstFabric to enable the world_runtime module even in a
+// production launcher. Override the module list with
+// -Dcrythst.modules=world_runtime,... at runtime.
+tasks.register('devJar', Zip) {
+    group = 'build'
+    description = 'Builds a development jar with the world_runtime module enabled.'
+    dependsOn tasks.named('jar')
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    archiveBaseName = project.base.archivesName.get()
+    archiveVersion = project.version.toString()
+    archiveClassifier = 'dev'
+    archiveExtension = 'jar'
+    from({ zipTree(tasks.named('jar').get().archiveFile.get().asFile) })
+    from(layout.projectDirectory.dir('src/devBuild/resources'))
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
 test {
     useJUnitPlatform()
     // Native smoke tests need the unpacked bulletjme binaries.

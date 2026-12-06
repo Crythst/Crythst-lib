@@ -548,12 +548,18 @@ PhysicsStructure structure = physics.createStructure(
 
 # 启动开发服务端
 ./gradlew runServer
+
+# 构建开发 jar（在生产启动器中也启用 world_runtime）
+./gradlew devJar
 ```
 
 构建产物：
 
 - `build/libs/crythst-26.3-0.1.0.jar`：包含模组类、`fabric.mod.json`、许可证文件和全部平台原生库；
+- `build/libs/crythst-26.3-0.1.0-dev.jar`：开发 jar，额外包含 `crythst/dev-modules.txt`，让 `world_runtime` 在生产启动器中默认启用；
 - `build/libs/crythst-26.3-0.1.0-sources.jar`：源码 jar（不包含原生库）。
+
+运行时也可以显式指定模块：`-Dcrythst.modules=world_runtime,permission`。Fabric 开发环境仍会自动启用全部可选模块。
 
 原生库由 `collectNativeLibraries` 任务从 libbulletjme 的各平台 artifact 解压到 `build/generated/native-resources`，再作为资源打进主 jar。`sourcesJar` 明确排除了 `native/**`。
 
