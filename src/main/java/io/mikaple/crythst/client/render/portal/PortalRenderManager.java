@@ -26,12 +26,14 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -228,8 +230,11 @@ public final class PortalRenderManager {
         final List<PortalSnapshot> roots = new ArrayList<>();
         for (PortalSnapshot portal : snapshots) {
             if (!portal.dimension().equals(level.dimension())
-                    || !portal.viewableIn(level.dimension())
-                    || !isVisible(mainCamera, portal)) {
+                    || !portal.viewableIn(level.dimension())) {
+                continue;
+            }
+            if (!isVisible(mainCamera, portal)) {
+                traceBlind(portal, cameraPosition, "not visible");
                 continue;
             }
             roots.add(portal);
@@ -250,6 +255,7 @@ public final class PortalRenderManager {
                     gameRenderer.gameRenderState().optionsRenderState);
             if (cameraResult.camera() == null) {
                 PortalRenderDiagnostics.skipped(portal, cameraResult.failureReason());
+                traceBlind(portal, cameraPosition, "no portal camera: " + cameraResult.failureReason());
                 continue;
             }
             final PortalViewCamera view = cameraResult.camera();
@@ -263,6 +269,8 @@ public final class PortalRenderManager {
             } else {
                 destination = reusable(portal, extractedState.failureReason());
                 if (destination == null) {
+                    traceBlind(portal, cameraPosition,
+                            "no destination: " + extractedState.failureReason());
                     continue;
                 }
             }
@@ -272,6 +280,7 @@ public final class PortalRenderManager {
                     new Vector3d(mainCamera.pos.x, mainCamera.pos.y, mainCamera.pos.z),
                     width, height);
             if (mask.isEmpty()) {
+                traceBlind(portal, cameraPosition, "mask empty");
                 continue;
             }
             final ChunkSectionsToRender chunkRender = chunkSections.prepare(
@@ -362,6 +371,28 @@ public final class PortalRenderManager {
     }
 
     private static long lastReuseLogNanos = -1_000_000_000L;
+
+    /**
+     * Notes a portal that was dropped this frame while the eye is close enough
+     * that the opening should still be on screen.
+     *
+     * <p>Dropping the opening is exactly what shows the entry world through the
+     * doorway for a frame or two, so these lines make that window visible in the
+     * log instead of leaving it to guesswork.</p>
+     */
+    private static void traceBlind(PortalSnapshot portal, Vector3d eye, String reason) {
+        if (!PortalCaptureSettings.TRACE || portal.plane() == null) {
+            return;
+        }
+        final double signed = portal.plane().signedDistance(eye);
+        if (Math.abs(signed) > BLIND_TRACE_DISTANCE) {
+            return;
+        }
+        Crythst.LOGGER.info("Crythst portal '{}' not drawn {}m from the plane: {}",
+                portal.name(), String.format(Locale.ROOT, "%.2f", signed), reason);
+    }
+
+    private static final double BLIND_TRACE_DISTANCE = 2.5;
 
     /**
      * Rate-limited (max one per second) note that a frame was served from the

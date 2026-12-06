@@ -44,6 +44,7 @@ public final class PortalCrossingController {
     private static final Logger LOGGER = LoggerFactory.getLogger("Crythst");
     /** How far past the plane a slipped-through eye may be and still teleport. */
     private static final double SLIP_TOLERANCE = 0.75;
+
     private static Prediction prediction;
     private static boolean registered;
     /** Interpolated eye at the previous rendered frame, for frame-accurate crossings. */
