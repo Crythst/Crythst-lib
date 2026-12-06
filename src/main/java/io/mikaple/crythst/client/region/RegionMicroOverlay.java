@@ -145,7 +145,7 @@ public final class RegionMicroOverlay implements DebugRenderer.SimpleDebugRender
 
     private static String label(RegionTickState state) {
         final StringBuilder text = new StringBuilder();
-        text.append(state.name()).append('\n');
+        text.append(state.name()).append("  ");
         text.append("step ").append(state.microStep())
                 .append('/').append(state.microSubSteps());
         final List<String> due = state.microDue();
@@ -154,7 +154,7 @@ public final class RegionMicroOverlay implements DebugRenderer.SimpleDebugRender
         }
         final String last = state.microLast();
         if (last != null && !last.isBlank()) {
-            text.append('\n').append("last ").append(truncate(last, MAX_LAST_CHARS));
+            text.append("  last ").append(truncate(last, MAX_LAST_CHARS));
         }
         return text.toString();
     }
