@@ -1,8 +1,11 @@
 package io.mikaple.crythst.mixin.client;
 
+import io.mikaple.crythst.Crythst;
+import io.mikaple.crythst.client.render.portal.PortalCrossingController;
 import io.mikaple.crythst.client.render.portal.PortalRenderManager;
 import io.mikaple.crythst.client.render.portal.PortalViewSettle;
 import io.mikaple.crythst.integration.minecraft.PlayerGravity;
+import io.mikaple.crythst.integration.portal.PortalTransform;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -10,7 +13,9 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -68,6 +73,9 @@ public abstract class PortalViewSettleMixin {
         if (blended == null) {
             return;
         }
+        if (Boolean.getBoolean("crythst.portal.trace") && settle.frames() <= 24) {
+            traceHandOver(settle, blended, vanillaOrientation, state);
+        }
         state.orientation.set(blended);
 
         // The view direction is no longer exactly vanilla's, so the view matrix
@@ -79,5 +87,26 @@ public abstract class PortalViewSettleMixin {
             frustum.prepare(state.pos.x, state.pos.y, state.pos.z);
             state.cullFrustum.set(frustum);
         }
+    }
+
+    private static void traceHandOver(PortalViewSettle settle, Quaternionf blended,
+                                      Quaternionf vanilla, CameraRenderState state) {
+        final float[] viewed = PortalTransform.yawPitch(direction(blended));
+        final float[] vanillaView = PortalTransform.yawPitch(direction(vanilla));
+        Crythst.LOGGER.info("Crythst portal hand-over frame {}: progress={} angle={}deg "
+                        + "view=({}, {}) vanilla=({}, {}) cam=({}, {}, {})",
+                settle.frames(), fmt(settle.progress(System.nanoTime())),
+                fmt(Math.toDegrees(settle.angle())),
+                fmt(viewed[0]), fmt(viewed[1]), fmt(vanillaView[0]), fmt(vanillaView[1]),
+                fmt(state.pos.x), fmt(state.pos.y), fmt(state.pos.z));
+    }
+
+    private static org.joml.Vector3d direction(Quaternionf orientation) {
+        final Vector3f forward = orientation.transform(new Vector3f(0.0f, 0.0f, -1.0f), new Vector3f());
+        return new org.joml.Vector3d(forward.x, forward.y, forward.z);
+    }
+
+    private static String fmt(double value) {
+        return String.format(java.util.Locale.ROOT, "%.2f", value);
     }
 }

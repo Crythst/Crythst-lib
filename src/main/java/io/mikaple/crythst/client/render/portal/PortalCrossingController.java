@@ -271,17 +271,6 @@ public final class PortalCrossingController {
         }
     }
 
-    /** Maps the camera back to the entry while this tick still interpolates before the crossing. */
-    public static PortalTransform entryCameraTransform(LocalPlayer player, Vec3 cameraPosition) {
-        final Prediction current = prediction;
-        if (current == null || current.player() != player || current.tick() != player.tickCount
-                || PortalTeleportMath.eyeReachedExit(current.transform().exit(),
-                        new Vector3d(cameraPosition.x, cameraPosition.y, cameraPosition.z), current.positive())) {
-            return null;
-        }
-        return current.transform().inverse();
-    }
-
     /** Matches only the nearby authoritative confirmation of a local portal prediction. */
     public static boolean acknowledge(LocalPlayer player, PositionMoveRotation target) {
         final Prediction current = prediction;

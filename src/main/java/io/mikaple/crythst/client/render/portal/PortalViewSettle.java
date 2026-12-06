@@ -58,9 +58,10 @@ public final class PortalViewSettle {
     private static boolean haveRemembered;
 
     private final Quaternionf from;
-    private final long startNanos;
+    private long startNanos;
     private long endNanos = -1L;
     private float angle = Float.NaN;
+    private long frames;
 
     private PortalViewSettle(Quaternionf from, long startNanos) {
         this.from = from;
@@ -147,6 +148,11 @@ public final class PortalViewSettle {
         return angle;
     }
 
+    /** How many frames have been rendered inside this hand-over. */
+    public long frames() {
+        return frames;
+    }
+
     /** How far the hand-over has progressed: 0 at the crossing, 1 when landed. */
     public float progress(long nowNanos) {
         if (endNanos < 0L || nowNanos >= endNanos) {
@@ -173,6 +179,7 @@ public final class PortalViewSettle {
      */
     public Quaternionf orientation(long nowNanos, Quaternionfc vanilla, Quaternionf dest) {
         seed(vanilla, nowNanos);
+        frames++;
         if (endNanos >= 0L && nowNanos >= endNanos) {
             return null;
         }
@@ -186,14 +193,20 @@ public final class PortalViewSettle {
     /**
      * Fixes the duration from the first sampled end pose; later frames only
      * advance the blend. A crossing that does not change the orientation ends
-     * immediately.
+     * immediately. The clock starts on the first sampled frame so a deferred
+     * hand-over covers its full duration from the frame the view is handed over.
      */
     private void seed(Quaternionfc vanilla, long nowNanos) {
         if (endNanos >= 0L) {
             return;
         }
         angle = angleBetween(from, vanilla);
-        endNanos = angle < MIN_ANGLE_RADIANS ? nowNanos : nowNanos + durationNanos();
+        if (angle < MIN_ANGLE_RADIANS) {
+            endNanos = nowNanos;
+            return;
+        }
+        startNanos = nowNanos;
+        endNanos = nowNanos + durationNanos();
     }
 
     /** Angle between two orientations, in radians. */
