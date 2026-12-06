@@ -3,6 +3,9 @@ package io.mikaple.crythst.api;
 import io.mikaple.crythst.Crythst;
 import io.mikaple.crythst.api.physics.PhysicsPipeline;
 import io.mikaple.crythst.api.physics.RigidBodyHandle;
+import io.mikaple.crythst.api.physics.boundary.RegionBoundary;
+import io.mikaple.crythst.api.physics.boundary.RegionBoundaryDef;
+import io.mikaple.crythst.api.physics.boundary.RegionBoundaries;
 import io.mikaple.crythst.api.sublevel.ServerStructureContainer;
 import io.mikaple.crythst.api.sublevel.StructureContainer;
 import io.mikaple.crythst.api.sublevel.ticket.StructureLoadingTickets;
@@ -85,6 +88,15 @@ public final class CrythstApi {
      */
     public static PhysicsWorld createWorld() {
         return createWorld(WorldSettings.defaults());
+    }
+
+    /**
+     * Adds a swept region-boundary constraint to a physics world. The handle
+     * removes it when closed. See {@link RegionBoundaries} for the full API.
+     */
+    public static RegionBoundary addRegionBoundary(PhysicsWorld world,
+                                                    RegionBoundaryDef definition) {
+        return RegionBoundaries.add(world, definition);
     }
 
     /**
