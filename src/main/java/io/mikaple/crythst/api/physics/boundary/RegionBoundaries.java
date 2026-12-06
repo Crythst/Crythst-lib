@@ -104,6 +104,8 @@ public final class RegionBoundaries {
         private final Map<Long, Previous> previous = new HashMap<>();
         private long nextId = 1L;
         private boolean closed;
+        private boolean stepRunning;
+        private boolean beforeStepDone;
 
         private Controller(PhysicsWorld world) {
             this.worldRef = new WeakReference<>(world);
@@ -116,6 +118,13 @@ public final class RegionBoundaries {
             }
             final Impl boundary = new Impl(nextId++, definition, this);
             boundaries.add(boundary);
+            // A boundary added during a step may miss this step's beforeStep
+            // callback (for example, the controller itself was just created by
+            // a pre-physics listener). Seed the previous AABBs so afterStep
+            // still has a swept segment to clamp.
+            if (!(stepRunning && !beforeStepDone)) {
+                capture(boundary);
+            }
             return boundary;
         }
 
@@ -152,6 +161,8 @@ public final class RegionBoundaries {
             }
             boundaries.clear();
             previous.clear();
+            stepRunning = false;
+            beforeStepDone = false;
             final PhysicsWorld world = worldRef.get();
             if (world != null) {
                 world.removeStepListener(this);
@@ -160,8 +171,11 @@ public final class RegionBoundaries {
 
         @Override
         public synchronized void beforeStep(PhysicsWorld world, double fixedTimeStep) {
+            stepRunning = true;
+            beforeStepDone = false;
             previous.clear();
             if (closed || boundaries.isEmpty()) {
+                beforeStepDone = true;
                 return;
             }
             for (BodyHandle body : world.bodies()) {
@@ -174,12 +188,15 @@ public final class RegionBoundaries {
                     // A malformed shape must not take down the step listener.
                 }
             }
+            beforeStepDone = true;
         }
 
         @Override
         public synchronized void afterStep(PhysicsWorld world, double fixedTimeStep,
                                            StepStats stats) {
             if (closed || previous.isEmpty()) {
+                stepRunning = false;
+                beforeStepDone = false;
                 return;
             }
             final List<Impl> active = List.copyOf(boundaries);
@@ -202,6 +219,26 @@ public final class RegionBoundaries {
                 }
             }
             previous.clear();
+            stepRunning = false;
+            beforeStepDone = false;
+        }
+
+        private void capture(Impl boundary) {
+            final PhysicsWorld world = worldRef.get();
+            if (world == null) {
+                return;
+            }
+            for (BodyHandle body : world.bodies()) {
+                if (body.removeRequested() || previous.containsKey(body.id())
+                        || !boundary.enabled || !boundary.matches(body)) {
+                    continue;
+                }
+                try {
+                    previous.put(body.id(), new Previous(body.obb().toAabb()));
+                } catch (RuntimeException ignored) {
+                    // A malformed shape must not take down the step listener.
+                }
+            }
         }
 
         private boolean matchesAny(BodyHandle body) {

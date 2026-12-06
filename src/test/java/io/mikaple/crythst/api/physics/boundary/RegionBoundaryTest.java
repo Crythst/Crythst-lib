@@ -154,6 +154,33 @@ class RegionBoundaryTest {
     }
 
     @Test
+    void aBoundaryAddedDuringBeforeStepStillClampsThatSameStep() {
+        try (PhysicsWorld world = world()) {
+            final BodyHandle body = movingBody(world, 5.0, 10_000.0);
+            final RegionBoundary[] installed = new RegionBoundary[1];
+            world.addStepListener(new io.mikaple.crythst.physics.world.StepListener() {
+                private boolean added;
+
+                @Override
+                public void beforeStep(PhysicsWorld stepped, double fixedTimeStep) {
+                    if (!added) {
+                        added = true;
+                        installed[0] = RegionBoundaries.add(stepped,
+                                RegionBoundaryDef.builder(region3d()).body(body).build());
+                    }
+                }
+            });
+
+            world.step(STEP);
+
+            final Aabb bounds = body.obb().toAabb();
+            assertTrue(bounds.max().x <= 11.0 + 1.0e-6,
+                    "a boundary installed during beforeStep missed its first sweep: " + bounds);
+            assertTrue(installed[0] != null);
+        }
+    }
+
+    @Test
     void oversizedBodyDoesNotEscapeOrCrash() {
         try (PhysicsWorld world = world()) {
             final BodyHandle body = world.createBody(BodyDef.dynamic(Shapes.cube(8.0))
