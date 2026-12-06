@@ -20,15 +20,16 @@ import java.util.List;
  */
 public final class BlockMicroPayloads {
     /** Bumped when the wire layout changes incompatibly. */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     private static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath(Crythst.MOD_ID, path);
     }
 
     /** One flattened timeline row. */
-    public record Row(int index, long tick, int kind, BlockPos pos, BlockPos source,
-                      String label, String phase, int depth, String detail) {
+    public record Row(int index, int sequence, long tick, int kind, BlockPos pos,
+                      BlockPos source, String label, String phase, int depth,
+                      String detail) {
         public Row {
             phase = phase == null ? "" : phase;
             detail = detail == null ? "" : detail;
@@ -37,6 +38,7 @@ public final class BlockMicroPayloads {
         public static final StreamCodec<FriendlyByteBuf, Row> CODEC = StreamCodec.of(
                 (buf, row) -> {
                     buf.writeVarInt(row.index());
+                    buf.writeVarInt(row.sequence());
                     buf.writeVarLong(row.tick());
                     buf.writeByte(row.kind());
                     buf.writeBlockPos(row.pos());
@@ -51,6 +53,7 @@ public final class BlockMicroPayloads {
                 },
                 buf -> {
                     final int index = buf.readVarInt();
+                    final int sequence = buf.readVarInt();
                     final long tick = buf.readVarLong();
                     final int kind = buf.readByte();
                     final BlockPos pos = buf.readBlockPos();
@@ -59,7 +62,8 @@ public final class BlockMicroPayloads {
                     final String phase = buf.readUtf(64);
                     final int depth = buf.readVarInt();
                     final String detail = buf.readUtf(512);
-                    return new Row(index, tick, kind, pos, source, label, phase, depth, detail);
+                    return new Row(index, sequence, tick, kind, pos, source, label,
+                            phase, depth, detail);
                 });
     }
 

@@ -53,10 +53,13 @@ public record BlockUpdateEvent(long gameTime, int sequence, BlockUpdateKind kind
 
     /** Compact command line: {@code #12 neighbor (1,64,3) minecraft:stone}. */
     public String describe() {
+        return "#" + sequence + " " + kind.id() + " " + describeBody();
+    }
+
+    /** Position, subject and source without the leading sequence/type. */
+    public String describeBody() {
         final StringBuilder builder = new StringBuilder();
-        builder.append('#').append(sequence).append(' ')
-                .append(kind.id()).append(' ')
-                .append('(').append(pos.getX()).append(',')
+        builder.append('(').append(pos.getX()).append(',')
                 .append(pos.getY()).append(',')
                 .append(pos.getZ()).append(')')
                 .append(' ').append(subjectId());

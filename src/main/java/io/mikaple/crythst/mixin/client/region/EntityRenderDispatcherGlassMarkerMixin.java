@@ -28,7 +28,9 @@ public abstract class EntityRenderDispatcherGlassMarkerMixin {
                                                double cameraX, double cameraY, double cameraZ,
                                                float partialTicks,
                                                CallbackInfoReturnable<Boolean> callback) {
-        if (RegionGlassMarker.isMarker(entity) || BlockMicroMarkerService.isMarker(entity)) {
+        if (RegionGlassMarker.isMarker(entity)
+                || BlockMicroMarkerService.isMarker(entity)
+                || BlockMicroMarkerService.isLabel(entity)) {
             callback.setReturnValue(false);
         }
     }

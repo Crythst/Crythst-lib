@@ -49,6 +49,7 @@ public final class BlockUpdateRecorder {
 
     private static final AtomicBoolean REGISTERED = new AtomicBoolean();
     private static final Map<ServerLevel, State> LEVELS = new IdentityHashMap<>();
+    private static final ThreadLocal<ServerLevel> BLOCK_ENTITY_LEVEL = new ThreadLocal<>();
     private static final Map<LevelTicks<?>, ServerLevel> TICK_LEVELS = new IdentityHashMap<>();
 
     private BlockUpdateRecorder() {
@@ -218,6 +219,26 @@ public final class BlockUpdateRecorder {
         final String typeId = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
         record(level, BlockUpdateKind.ENTITY_TICK, entity.blockPosition(), null, type,
                 "entity", 0, "type=" + typeId + " id=" + entity.getStringUUID());
+    }
+
+    /** Marks the level whose {@code tickBlockEntities} loop is running. */
+    public static void enterBlockEntityTicks(ServerLevel level) {
+        BLOCK_ENTITY_LEVEL.set(level);
+    }
+
+    /** Clears the block-entity level marker. */
+    public static void exitBlockEntityTicks() {
+        BLOCK_ENTITY_LEVEL.remove();
+    }
+
+    /** Records one block-entity ticker tick inside the current level loop. */
+    public static void recordBlockEntityTick(BlockPos pos, String type) {
+        final ServerLevel level = BLOCK_ENTITY_LEVEL.get();
+        if (level == null || pos == null || type == null) {
+            return;
+        }
+        record(level, BlockUpdateKind.BLOCK_ENTITY_TICK, pos, null, type,
+                "block_entity", 0, "type=" + type);
     }
 
     /** Records one block event dispatch. */

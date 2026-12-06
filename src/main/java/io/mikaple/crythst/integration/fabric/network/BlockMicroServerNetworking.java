@@ -111,8 +111,8 @@ public final class BlockMicroServerNetworking {
         final List<BlockMicroPayloads.Row> rows = new ArrayList<>(events.size());
         for (int i = 0; i < events.size(); i++) {
             final BlockUpdateEvent event = events.get(i);
-            rows.add(new BlockMicroPayloads.Row(i, event.gameTime(),
-                    event.kind().ordinal(), event.pos(), event.source(), event.describe(),
+            rows.add(new BlockMicroPayloads.Row(i, event.sequence(), event.gameTime(),
+                    event.kind().ordinal(), event.pos(), event.source(), event.describeBody(),
                     event.phase(), event.depth(), event.detail()));
         }
         return rows;

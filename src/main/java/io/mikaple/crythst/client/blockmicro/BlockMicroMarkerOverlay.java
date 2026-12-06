@@ -1,5 +1,6 @@
 package io.mikaple.crythst.client.blockmicro;
 
+import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateKind;
 import io.mikaple.crythst.network.blockmicro.BlockMicroPayloads;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.debug.DebugRenderer;
@@ -92,7 +93,7 @@ public final class BlockMicroMarkerOverlay implements DebugRenderer.SimpleDebugR
 
     private static String label(BlockMicroPayloads.Row row) {
         final StringBuilder text = new StringBuilder();
-        text.append('#').append(row.index()).append(" t").append(row.tick());
+        text.append('#').append(row.sequence()).append(" t").append(row.tick());
         final String phase = row.phase();
         if (phase != null && !phase.isBlank()) {
             text.append(' ').append(phase);
@@ -132,13 +133,8 @@ public final class BlockMicroMarkerOverlay implements DebugRenderer.SimpleDebugR
     }
 
     private static String kindName(int ordinal) {
-        return switch (ordinal) {
-            case 0 -> "neighbor";
-            case 1 -> "shape";
-            case 2 -> "scheduled_block";
-            case 3 -> "scheduled_fluid";
-            default -> "kind" + ordinal;
-        };
+        final BlockUpdateKind[] values = BlockUpdateKind.values();
+        return ordinal >= 0 && ordinal < values.length ? values[ordinal].id() : "kind" + ordinal;
     }
 
     private static String truncate(String value, int max) {

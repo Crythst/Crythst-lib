@@ -24,6 +24,8 @@ public enum BlockUpdateKind {
     BLOCK_EVENT("block_event"),
     /** A non-player entity tick executed by {@code ServerLevel#tickNonPassenger}. */
     ENTITY_TICK("entity_tick"),
+    /** A block-entity ticker executed by {@code Level#tickBlockEntities}. */
+    BLOCK_ENTITY_TICK("block_entity_tick"),
     /** A game event posted to the level's game-event dispatcher. */
     GAME_EVENT("game_event");
 
@@ -52,6 +54,7 @@ public enum BlockUpdateKind {
             case SET_BLOCK -> "action";
             case BLOCK_EVENT -> "block_event";
             case ENTITY_TICK -> "entity";
+            case BLOCK_ENTITY_TICK -> "block_entity";
             case GAME_EVENT -> "game_event";
             default -> "misc";
         };

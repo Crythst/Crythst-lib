@@ -6,12 +6,13 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
- * Invokes the private {@code Display#setTransformation}. Block-micro markers
- * use a slightly enlarged transformation so the translucent block encloses the
- * updated block instead of being hidden inside it.
+ * Invokes private {@code Display} setters needed by the diagnostic markers.
  */
 @Mixin(Display.class)
 public interface DisplayInvoker {
     @Invoker("setTransformation")
     void crythst$setTransformation(Transformation transformation);
+
+    @Invoker("setBillboardConstraints")
+    void crythst$setBillboardConstraints(Display.BillboardConstraints constraints);
 }

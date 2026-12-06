@@ -146,7 +146,7 @@ public final class BlockMicroScreen extends Screen {
                             graphics.fill(0, y - 1, this.width, y + height - 1, 0x18FFFFFF);
                         }
                         final int indent = 8 + Math.max(0, row.depth()) * INDENT_STEP;
-                        final String text = "#" + row.index() + " t" + row.tick()
+                        final String text = "#" + row.sequence() + " t" + row.tick()
                                 + " [" + kindName(row.kind()) + "] " + row.label();
                         graphics.text(this.font, Component.literal(text), indent, y,
                                 colorFor(row.kind()));
@@ -174,7 +174,8 @@ public final class BlockMicroScreen extends Screen {
         final String phase = row.phase() == null || row.phase().isBlank()
                 ? "none" : row.phase();
         graphics.text(this.font, Component.literal(
-                        "Cursor #" + row.index()
+                        "Row " + row.index()
+                                + "  seq #" + row.sequence()
                                 + "  tick " + row.tick()
                                 + "  phase " + phase
                                 + "  kind " + kindName(row.kind())
