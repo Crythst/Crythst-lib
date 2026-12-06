@@ -7,6 +7,10 @@ import java.util.List;
 /**
  * Client mirror of the server's block-micro timeline. Everything here is
  * replace-by-snapshot state; the server remains authoritative for the cursor.
+ *
+ * <p>Scheduled ticks are a separate, loosely-coupled snapshot: the server
+ * periodically pushes the next pending ticks for the recorded region so the
+ * client can draw where work will run before it actually runs.</p>
  */
 public final class BlockMicroClientState {
     private static List<BlockMicroPayloads.Row> rows = List.of();
@@ -15,6 +19,12 @@ public final class BlockMicroClientState {
     private static boolean recording;
     private static String region = "";
     private static long revision;
+
+    private static List<BlockMicroPayloads.ScheduledTickView> scheduledTicks = List.of();
+    private static String scheduledRegion = "";
+    private static long scheduledGameTime;
+    private static long scheduledRevision;
+    private static boolean showScheduled = true;
 
     private BlockMicroClientState() {
     }
@@ -36,13 +46,34 @@ public final class BlockMicroClientState {
         revision++;
     }
 
+    public static void apply(BlockMicroPayloads.ScheduledTicksS2C payload) {
+        scheduledTicks = payload.ticks();
+        scheduledRegion = payload.region();
+        scheduledGameTime = payload.gameTime();
+        scheduledRevision++;
+    }
+
     public static void reset() {
         rows = List.of();
         cursor = -1;
         totalRows = 0;
         recording = false;
         region = "";
+        scheduledTicks = List.of();
+        scheduledRegion = "";
+        scheduledGameTime = 0L;
         revision++;
+        scheduledRevision++;
+    }
+
+    /** Flips the scheduled-tick overlay; returns the new visibility. */
+    public static boolean toggleScheduled() {
+        showScheduled = !showScheduled;
+        return showScheduled;
+    }
+
+    public static void setShowScheduled(boolean value) {
+        showScheduled = value;
     }
 
     public static List<BlockMicroPayloads.Row> rows() {
@@ -67,5 +98,25 @@ public final class BlockMicroClientState {
 
     public static long revision() {
         return revision;
+    }
+
+    public static List<BlockMicroPayloads.ScheduledTickView> scheduledTicks() {
+        return scheduledTicks;
+    }
+
+    public static String scheduledRegion() {
+        return scheduledRegion;
+    }
+
+    public static long scheduledGameTime() {
+        return scheduledGameTime;
+    }
+
+    public static long scheduledRevision() {
+        return scheduledRevision;
+    }
+
+    public static boolean showScheduled() {
+        return showScheduled;
     }
 }

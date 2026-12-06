@@ -15,7 +15,17 @@ public enum BlockUpdateKind {
     /** A scheduled block tick executed by {@code ServerLevel#tickBlock}. */
     SCHEDULED_BLOCK("scheduled_block"),
     /** A scheduled fluid tick executed by {@code ServerLevel#tickFluid}. */
-    SCHEDULED_FLUID("scheduled_fluid");
+    SCHEDULED_FLUID("scheduled_fluid"),
+    /** A scheduled block or fluid tick entering the pending queue. */
+    ADD_SCHEDULED_TICK("add_scheduled_tick"),
+    /** A direct block-state change through {@code Level#setBlock}. */
+    SET_BLOCK("set_block"),
+    /** A block event dispatched through {@code Level#blockEvent}. */
+    BLOCK_EVENT("block_event"),
+    /** A non-player entity tick executed by {@code ServerLevel#tickNonPassenger}. */
+    ENTITY_TICK("entity_tick"),
+    /** A game event posted to the level's game-event dispatcher. */
+    GAME_EVENT("game_event");
 
     private final String id;
 
@@ -26,5 +36,24 @@ public enum BlockUpdateKind {
     /** Stable command/text id. */
     public String id() {
         return id;
+    }
+
+    /**
+     * Stable execution-phase id used to group related rows on the client.
+     *
+     * <p>Scheduled enqueue and execution share the {@code scheduled} phase so a
+     * pending tick can be followed into the tick that eventually drains it.</p>
+     */
+    public String phaseId() {
+        return switch (this) {
+            case SCHEDULED_BLOCK, SCHEDULED_FLUID, ADD_SCHEDULED_TICK -> "scheduled";
+            case NEIGHBOR -> "neighbor";
+            case SHAPE -> "shape";
+            case SET_BLOCK -> "action";
+            case BLOCK_EVENT -> "block_event";
+            case ENTITY_TICK -> "entity";
+            case GAME_EVENT -> "game_event";
+            default -> "misc";
+        };
     }
 }

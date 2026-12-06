@@ -1,5 +1,8 @@
 package io.mikaple.crythst.mixin.client;
 
+import io.mikaple.crythst.client.blockmicro.BlockMicroClientState;
+import io.mikaple.crythst.client.blockmicro.BlockMicroMarkerOverlay;
+import io.mikaple.crythst.client.blockmicro.ScheduledTickOverlay;
 import io.mikaple.crythst.client.region.ClientRegionTickCache;
 import io.mikaple.crythst.client.region.RegionMicroOverlay;
 import io.mikaple.crythst.integration.fabric.client.CrythstDebugEntries;
@@ -42,6 +45,10 @@ public abstract class DebugRendererMixin {
         // Always present: the micro overlay early-outs unless the synced state
         // says a region has micro timing enabled, which may change later.
         this.renderers.add(new RegionMicroOverlay());
+        // Always present: both block-micro overlays early-out cheaply until a
+        // timeline or scheduled-tick snapshot arrives from the server.
+        this.renderers.add(new BlockMicroMarkerOverlay());
+        this.renderers.add(new ScheduledTickOverlay());
         if (minecraft.debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES)) {
             this.renderers.add(new PlayerObbDebugRenderer());
         }
@@ -65,6 +72,15 @@ public abstract class DebugRendererMixin {
         if (ClientRegionTickCache.INSTANCE.hasMicroRegions()
                 && !crythst$hasRenderer(RegionMicroOverlay.class)) {
             this.renderers.add(new RegionMicroOverlay());
+        }
+        if (!BlockMicroClientState.rows().isEmpty()
+                && !crythst$hasRenderer(BlockMicroMarkerOverlay.class)) {
+            this.renderers.add(new BlockMicroMarkerOverlay());
+        }
+        if (BlockMicroClientState.showScheduled()
+                && !BlockMicroClientState.scheduledTicks().isEmpty()
+                && !crythst$hasRenderer(ScheduledTickOverlay.class)) {
+            this.renderers.add(new ScheduledTickOverlay());
         }
     }
 

@@ -77,6 +77,16 @@ public final class BlockUpdateTimeline {
      * @return whether the event was stored
      */
     public boolean record(BlockUpdateKind kind, BlockPos pos, BlockPos source, Object subject) {
+        return record(kind, pos, source, subject, kind.phaseId(), 0, "");
+    }
+
+    /**
+     * Records one update with explicit phase/depth/detail metadata.
+     *
+     * @return whether the event was stored
+     */
+    public boolean record(BlockUpdateKind kind, BlockPos pos, BlockPos source,
+                          Object subject, String phase, int depth, String detail) {
         if (openTick == null || pos == null || !bounds.contains(pos)) {
             return false;
         }
@@ -84,7 +94,8 @@ public final class BlockUpdateTimeline {
             truncatedTicks.add(openTick);
             return false;
         }
-        openEvents.add(new BlockUpdateEvent(openTick, sequence++, kind, pos, source, subject));
+        openEvents.add(new BlockUpdateEvent(openTick, sequence++, kind, pos, source, subject,
+                phase, depth, detail));
         return true;
     }
 
@@ -102,7 +113,8 @@ public final class BlockUpdateTimeline {
                 for (int i = 0; i < openEvents.size(); i++) {
                     final BlockUpdateEvent event = openEvents.get(i);
                     existing.add(new BlockUpdateEvent(openTick, base + i, event.kind(),
-                            event.pos(), event.source(), event.subject()));
+                            event.pos(), event.source(), event.subject(),
+                            event.phase(), event.depth(), event.detail()));
                 }
             }
         }

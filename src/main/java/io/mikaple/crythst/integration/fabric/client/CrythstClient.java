@@ -3,6 +3,7 @@ package io.mikaple.crythst.integration.fabric.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.mikaple.crythst.Crythst;
 import io.mikaple.crythst.client.blockmicro.BlockMicroClientNetworking;
+import io.mikaple.crythst.client.blockmicro.BlockMicroClientState;
 import io.mikaple.crythst.client.blockmicro.BlockMicroKeys;
 import io.mikaple.crythst.client.blockmicro.BlockMicroScreen;
 import io.mikaple.crythst.client.region.ClientRegionTickCache;
@@ -43,6 +44,10 @@ public final class CrythstClient implements ClientModInitializer {
             new KeyMapping("key.crythst.region_micro.step",
                     InputConstants.Type.KEYBOARD, InputConstants.KEY_F7,
                     KeyMapping.Category.DEBUG));
+    private static final KeyMapping TOGGLE_BLOCKMIC_SCHEDULED = KeyMappingHelper.registerKeyMapping(
+            new KeyMapping("key.crythst.blockmicro.scheduled",
+                    InputConstants.Type.KEYBOARD, InputConstants.KEY_G,
+                    KeyMapping.Category.DEBUG));
 
     @Override
     public void onInitializeClient() {
@@ -81,6 +86,13 @@ public final class CrythstClient implements ClientModInitializer {
             }
             while (BlockMicroKeys.FORWARD.consumeClick()) {
                 BlockMicroClientNetworking.step(1);
+            }
+            while (TOGGLE_BLOCKMIC_SCHEDULED.consumeClick()) {
+                final boolean enabled = BlockMicroClientState.toggleScheduled();
+                if (client.player != null) {
+                    client.player.sendOverlayMessage(Component.literal(
+                            "Crythst scheduled ticks " + (enabled ? "enabled" : "disabled")));
+                }
             }
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

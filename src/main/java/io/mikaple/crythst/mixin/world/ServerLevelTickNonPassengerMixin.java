@@ -1,6 +1,7 @@
 package io.mikaple.crythst.mixin.world;
 
 import io.mikaple.crythst.integration.minecraft.world.RegionTickHooks;
+import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
@@ -22,6 +23,7 @@ public abstract class ServerLevelTickNonPassengerMixin {
             return;
         }
         final ServerLevel level = (ServerLevel) (Object) this;
+        BlockUpdateRecorder.recordEntityTick(level, entity);
         if (RegionTickHooks.isFrozen(level, entity.blockPosition())) {
             callback.cancel();
         }

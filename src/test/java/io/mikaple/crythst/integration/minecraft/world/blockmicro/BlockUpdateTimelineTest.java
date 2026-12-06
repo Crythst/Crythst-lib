@@ -118,6 +118,42 @@ class BlockUpdateTimelineTest {
         assertEquals(1, timeline.event(80L, 1).sequence());
     }
 
+    @Test
+    void metadataIsStoredAndPhaseDefaultsFromTheKind() {
+        final BlockUpdateTimeline timeline = new BlockUpdateTimeline(BOUNDS);
+        timeline.beginTick(90L);
+        assertTrue(timeline.record(BlockUpdateKind.SET_BLOCK, pos(1, 1, 1), null, "stone",
+                BlockUpdateKind.SET_BLOCK.phaseId(), 3, "flags=3 state=minecraft:stone"));
+        assertTrue(timeline.record(BlockUpdateKind.SCHEDULED_BLOCK, pos(2, 2, 2), null, "wire"));
+        timeline.endTick();
+
+        final BlockUpdateEvent explicit = timeline.event(90L, 0);
+        assertEquals("action", explicit.phase());
+        assertEquals(3, explicit.depth());
+        assertEquals("flags=3 state=minecraft:stone", explicit.detail());
+
+        final BlockUpdateEvent derived = timeline.event(90L, 1);
+        assertEquals("scheduled", derived.phase());
+        assertEquals(0, derived.depth());
+        assertEquals("", derived.detail());
+    }
+
+    @Test
+    void mergingPreservesMetadata() {
+        final BlockUpdateTimeline timeline = new BlockUpdateTimeline(BOUNDS);
+        timeline.beginTick(95L);
+        timeline.record(BlockUpdateKind.ADD_SCHEDULED_TICK, pos(1, 1, 1), null, "wire",
+                "scheduled", 0, "trigger=96 priority=NORMAL sub=0");
+        timeline.endTick();
+        timeline.beginTick(95L);
+        timeline.record(BlockUpdateKind.NEIGHBOR, pos(2, 2, 2), null, "stone");
+        timeline.endTick();
+
+        assertEquals("scheduled", timeline.event(95L, 0).phase());
+        assertEquals("trigger=96 priority=NORMAL sub=0", timeline.event(95L, 0).detail());
+        assertEquals("neighbor", timeline.event(95L, 1).phase());
+    }
+
     private static BlockPos pos(int x, int y, int z) {
         return new BlockPos(x, y, z);
     }

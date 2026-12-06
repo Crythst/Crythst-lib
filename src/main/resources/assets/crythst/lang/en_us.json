@@ -3,6 +3,7 @@
   "key.crythst.blockmicro.open": "Block Micro Timeline",
   "key.crythst.blockmicro.back": "Block Micro Step Back",
   "key.crythst.blockmicro.forward": "Block Micro Step Forward",
+  "key.crythst.blockmicro.scheduled": "Toggle Scheduled Tick Overlay",
   "key.crythst.region_micro.open": "Region Micro Timing",
   "key.crythst.region_micro.step": "Region Micro Step"
 }

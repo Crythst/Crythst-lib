@@ -8,11 +8,20 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.ServerTickRateManager;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.ticks.LevelTicks;
+import net.minecraft.world.ticks.ScheduledTick;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -40,6 +49,7 @@ public final class BlockUpdateRecorder {
 
     private static final AtomicBoolean REGISTERED = new AtomicBoolean();
     private static final Map<ServerLevel, State> LEVELS = new IdentityHashMap<>();
+    private static final Map<LevelTicks<?>, ServerLevel> TICK_LEVELS = new IdentityHashMap<>();
 
     private BlockUpdateRecorder() {
     }
@@ -51,6 +61,7 @@ public final class BlockUpdateRecorder {
         }
         ServerTickEvents.START_LEVEL_TICK.register(BlockUpdateRecorder::beginTick);
         ServerTickEvents.END_LEVEL_TICK.register(BlockUpdateRecorder::endTick);
+        ServerLevelEvents.LOAD.register((server, level) -> registerLevel(level));
         ServerLevelEvents.UNLOAD.register((server, level) -> clear(level));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> clearAll());
         BlockMicroMarkerService.register();
@@ -61,6 +72,7 @@ public final class BlockUpdateRecorder {
     public static void begin(ServerLevel level, WorldRegion region) {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(region, "region");
+        registerLevel(level);
         final State state = LEVELS.computeIfAbsent(level, ignored -> new State());
         restoreFreeze(level, state);
         BlockMicroMarkerService.clear(level);
@@ -102,7 +114,32 @@ public final class BlockUpdateRecorder {
             state.timeline = null;
             state.recording = false;
         }
+        unregisterLevel(level);
         BlockMicroMarkerService.clear(level);
+    }
+
+    /**
+     * Maps a level's block/fluid tick queues back to the level.
+     *
+     * <p>{@code LevelTicks#schedule} has no back-reference to its level, so the
+     * pending-tick mixin needs this lookup. Registration is idempotent and
+     * cheap, and also happens on level load and at the start of every tick.</p>
+     */
+    public static void registerLevel(ServerLevel level) {
+        if (level == null) {
+            return;
+        }
+        TICK_LEVELS.put(level.getBlockTicks(), level);
+        TICK_LEVELS.put(level.getFluidTicks(), level);
+    }
+
+    /** The level owning a tick queue, or {@code null} when unknown. */
+    public static ServerLevel levelFor(LevelTicks<?> ticks) {
+        return ticks == null ? null : TICK_LEVELS.get(ticks);
+    }
+
+    private static void unregisterLevel(ServerLevel level) {
+        TICK_LEVELS.entrySet().removeIf(entry -> entry.getValue() == level);
     }
 
     /** Whether a session is actively recording. */
@@ -129,6 +166,13 @@ public final class BlockUpdateRecorder {
     /** Records one observed neighbour/shape update. */
     public static void record(Level level, BlockUpdateKind kind, BlockPos pos,
                               BlockPos source, Object subject) {
+        record(level, kind, pos, source, subject, kind.phaseId(), 0, "");
+    }
+
+    /** Records one observed update with explicit phase/depth/detail metadata. */
+    public static void record(Level level, BlockUpdateKind kind, BlockPos pos,
+                              BlockPos source, Object subject, String phase,
+                              int depth, String detail) {
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
@@ -143,7 +187,7 @@ public final class BlockUpdateRecorder {
             // game time instead of dropping them.
             state.timeline.beginTick(serverLevel.getGameTime());
         }
-        if (state.timeline.record(kind, pos, source, subject)) {
+        if (state.timeline.record(kind, pos, source, subject, phase, depth, detail)) {
             state.stored++;
         }
     }
@@ -152,6 +196,56 @@ public final class BlockUpdateRecorder {
     public static void recordScheduled(ServerLevel level, BlockUpdateKind kind,
                                        BlockPos pos, Object subject) {
         record(level, kind, pos, null, subject);
+    }
+
+    /** Records a scheduled tick entering the pending queue. */
+    public static void recordScheduledEnqueue(ServerLevel level, ScheduledTick<?> tick) {
+        if (level == null || tick == null) {
+            return;
+        }
+        record(level, BlockUpdateKind.ADD_SCHEDULED_TICK, tick.pos(), null, tick.type(),
+                "scheduled", 0, "trigger=" + tick.triggerTick()
+                        + " priority=" + tick.priority()
+                        + " sub=" + tick.subTickOrder());
+    }
+
+    /** Records one non-player entity tick. */
+    public static void recordEntityTick(ServerLevel level, Entity entity) {
+        if (level == null || entity == null) {
+            return;
+        }
+        final EntityType<?> type = entity.getType();
+        final String typeId = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
+        record(level, BlockUpdateKind.ENTITY_TICK, entity.blockPosition(), null, type,
+                "entity", 0, "type=" + typeId + " id=" + entity.getStringUUID());
+    }
+
+    /** Records one block event dispatch. */
+    public static void recordBlockEvent(ServerLevel level, BlockPos pos, Block block,
+                                        int id, int param) {
+        record(level, BlockUpdateKind.BLOCK_EVENT, pos, null, block,
+                "block_event", 0, "id=" + id + " param=" + param);
+    }
+
+    /** Records one direct block-state change. */
+    public static void recordSetBlock(ServerLevel level, BlockPos pos,
+                                      BlockState state, int flags) {
+        if (state == null) {
+            return;
+        }
+        record(level, BlockUpdateKind.SET_BLOCK, pos, null, state.getBlock(),
+                "action", 0, "flags=" + flags + " state=" + state);
+    }
+
+    /** Records one game event posted to the level dispatcher. */
+    public static void recordGameEvent(ServerLevel level, Holder<GameEvent> event, Vec3 pos) {
+        if (level == null || event == null || pos == null) {
+            return;
+        }
+        final GameEvent value = event.value();
+        final var key = BuiltInRegistries.GAME_EVENT.getKey(value);
+        record(level, BlockUpdateKind.GAME_EVENT, BlockPos.containing(pos), null, value,
+                "game_event", 0, "id=" + (key == null ? "unknown" : key.toString()));
     }
 
     /**
@@ -226,6 +320,7 @@ public final class BlockUpdateRecorder {
     }
 
     private static void beginTick(ServerLevel level) {
+        registerLevel(level);
         final State state = LEVELS.get(level);
         if (state != null && state.recording && state.timeline != null) {
             state.timeline.beginTick(level.getGameTime());

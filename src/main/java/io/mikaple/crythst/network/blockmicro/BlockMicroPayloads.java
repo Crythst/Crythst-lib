@@ -20,7 +20,7 @@ import java.util.List;
  */
 public final class BlockMicroPayloads {
     /** Bumped when the wire layout changes incompatibly. */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
 
     private static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath(Crythst.MOD_ID, path);
@@ -28,7 +28,12 @@ public final class BlockMicroPayloads {
 
     /** One flattened timeline row. */
     public record Row(int index, long tick, int kind, BlockPos pos, BlockPos source,
-                      String label) {
+                      String label, String phase, int depth, String detail) {
+        public Row {
+            phase = phase == null ? "" : phase;
+            detail = detail == null ? "" : detail;
+        }
+
         public static final StreamCodec<FriendlyByteBuf, Row> CODEC = StreamCodec.of(
                 (buf, row) -> {
                     buf.writeVarInt(row.index());
@@ -40,6 +45,9 @@ public final class BlockMicroPayloads {
                         buf.writeBlockPos(row.source());
                     }
                     buf.writeUtf(row.label(), 512);
+                    buf.writeUtf(row.phase(), 64);
+                    buf.writeVarInt(row.depth());
+                    buf.writeUtf(row.detail(), 512);
                 },
                 buf -> {
                     final int index = buf.readVarInt();
@@ -48,7 +56,10 @@ public final class BlockMicroPayloads {
                     final BlockPos pos = buf.readBlockPos();
                     final BlockPos source = buf.readBoolean() ? buf.readBlockPos() : null;
                     final String label = buf.readUtf(512);
-                    return new Row(index, tick, kind, pos, source, label);
+                    final String phase = buf.readUtf(64);
+                    final int depth = buf.readVarInt();
+                    final String detail = buf.readUtf(512);
+                    return new Row(index, tick, kind, pos, source, label, phase, depth, detail);
                 });
     }
 
@@ -115,6 +126,69 @@ public final class BlockMicroPayloads {
                     final Row current = buf.readBoolean() ? Row.CODEC.decode(buf) : null;
                     return new CursorS2C(region, cursor, totalRows, recording, current);
                 });
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** One pending scheduled block or fluid tick. */
+    public record ScheduledTickView(BlockPos pos, long triggerIn, int priority,
+                                    long subOrder, boolean fluid, String type) {
+        public static final StreamCodec<FriendlyByteBuf, ScheduledTickView> CODEC =
+                StreamCodec.of(
+                        (buf, view) -> {
+                            buf.writeBlockPos(view.pos());
+                            buf.writeVarLong(view.triggerIn());
+                            buf.writeVarInt(view.priority());
+                            buf.writeVarLong(view.subOrder());
+                            buf.writeBoolean(view.fluid());
+                            buf.writeUtf(view.type(), 128);
+                        },
+                        buf -> new ScheduledTickView(
+                                buf.readBlockPos(),
+                                buf.readVarLong(),
+                                buf.readVarInt(),
+                                buf.readVarLong(),
+                                buf.readBoolean(),
+                                buf.readUtf(128)));
+
+        public ScheduledTickView {
+            type = type == null ? "" : type;
+        }
+    }
+
+    /** Pending scheduled ticks for the active session region. */
+    public record ScheduledTicksS2C(String region, long gameTime,
+                                    List<ScheduledTickView> ticks)
+            implements CustomPacketPayload {
+        public static final Type<ScheduledTicksS2C> TYPE =
+                new Type<>(id("blockmicro_scheduled_ticks"));
+        public static final StreamCodec<FriendlyByteBuf, ScheduledTicksS2C> CODEC =
+                StreamCodec.of(
+                        (buf, payload) -> {
+                            buf.writeUtf(payload.region(), 64);
+                            buf.writeVarLong(payload.gameTime());
+                            buf.writeVarInt(payload.ticks().size());
+                            for (ScheduledTickView tick : payload.ticks()) {
+                                ScheduledTickView.CODEC.encode(buf, tick);
+                            }
+                        },
+                        buf -> {
+                            final String region = buf.readUtf(64);
+                            final long gameTime = buf.readVarLong();
+                            final int count = buf.readVarInt();
+                            final List<ScheduledTickView> ticks = new ArrayList<>(count);
+                            for (int i = 0; i < count; i++) {
+                                ticks.add(ScheduledTickView.CODEC.decode(buf));
+                            }
+                            return new ScheduledTicksS2C(region, gameTime, ticks);
+                        });
+
+        public ScheduledTicksS2C {
+            ticks = List.copyOf(ticks);
+        }
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

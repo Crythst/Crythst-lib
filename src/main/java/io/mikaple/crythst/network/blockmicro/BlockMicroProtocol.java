@@ -24,6 +24,9 @@ public final class BlockMicroProtocol {
                 BlockMicroPayloads.TimelineS2C.TYPE, BlockMicroPayloads.TimelineS2C.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(
                 BlockMicroPayloads.CursorS2C.TYPE, BlockMicroPayloads.CursorS2C.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(
+                BlockMicroPayloads.ScheduledTicksS2C.TYPE,
+                BlockMicroPayloads.ScheduledTicksS2C.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(
                 BlockMicroPayloads.RequestC2S.TYPE, BlockMicroPayloads.RequestC2S.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(

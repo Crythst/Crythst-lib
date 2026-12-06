@@ -24,6 +24,9 @@ public final class BlockMicroClientNetworking {
         ClientPlayNetworking.registerGlobalReceiver(BlockMicroPayloads.CursorS2C.TYPE,
                 (payload, context) -> context.client().execute(
                         () -> BlockMicroClientState.apply(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(BlockMicroPayloads.ScheduledTicksS2C.TYPE,
+                (payload, context) -> context.client().execute(
+                        () -> BlockMicroClientState.apply(payload)));
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> request());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
                 BlockMicroClientState.reset());
