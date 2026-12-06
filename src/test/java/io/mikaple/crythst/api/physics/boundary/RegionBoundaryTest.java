@@ -154,6 +154,24 @@ class RegionBoundaryTest {
     }
 
     @Test
+    void explicitBodyIndexOnlyConstrainsListedBodies() {
+        try (PhysicsWorld world = world()) {
+            final BodyHandle listed = movingBody(world, 5.0, 10_000.0);
+            final BodyHandle other = movingBody(world, 5.0, 10_000.0);
+            RegionBoundaries.add(world, RegionBoundaryDef.builder(region3d())
+                    .bodies(java.util.List.of(listed))
+                    .build());
+
+            world.step(STEP);
+
+            assertTrue(listed.obb().toAabb().max().x <= 11.0 + 1.0e-6,
+                    "the listed body should be clamped");
+            assertTrue(other.transform().position().x > 20.0,
+                    "an unlisted body must not be clamped by the explicit index");
+        }
+    }
+
+    @Test
     void aBoundaryAddedDuringBeforeStepStillClampsThatSameStep() {
         try (PhysicsWorld world = world()) {
             final BodyHandle body = movingBody(world, 5.0, 10_000.0);

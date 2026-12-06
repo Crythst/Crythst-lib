@@ -13,6 +13,7 @@ import org.joml.Vector3d;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -33,6 +34,11 @@ import java.util.WeakHashMap;
  * <p>The controller is attached lazily to the world and removed when its last
  * boundary is removed. It never owns or closes the world. Creation, removal and
  * step processing must run on the server thread that owns the world.</p>
+ *
+ * <p>Boundaries declared with {@link RegionBoundaryDef.Builder#body(BodyHandle)}
+ * or {@link RegionBoundaryDef.Builder#bodies(Collection)} are indexed by body
+ * id; {@code beforeStep} then checks only that body's boundary list. Boundaries
+ * declared only with a {@link BodyFilter} fall back to testing every body.</p>
  */
 public final class RegionBoundaries {
     private static final double EPSILON = 1.0e-12;
@@ -101,6 +107,8 @@ public final class RegionBoundaries {
     private static final class Controller implements StepListener {
         private final WeakReference<PhysicsWorld> worldRef;
         private final List<Impl> boundaries = new ArrayList<>();
+        private final Map<Long, List<Impl>> indexed = new HashMap<>();
+        private final List<Impl> filtered = new ArrayList<>();
         private final Map<Long, Previous> previous = new HashMap<>();
         private long nextId = 1L;
         private boolean closed;
@@ -118,6 +126,13 @@ public final class RegionBoundaries {
             }
             final Impl boundary = new Impl(nextId++, definition, this);
             boundaries.add(boundary);
+            if (definition.bodyIds().isEmpty()) {
+                filtered.add(boundary);
+            } else {
+                for (long bodyId : definition.bodyIds()) {
+                    indexed.computeIfAbsent(bodyId, ignored -> new ArrayList<>(1)).add(boundary);
+                }
+            }
             // A boundary added during a step may miss this step's beforeStep
             // callback (for example, the controller itself was just created by
             // a pre-physics listener). Seed the previous AABBs so afterStep
@@ -134,6 +149,20 @@ public final class RegionBoundaries {
             }
             boundary.removed = true;
             boundaries.remove(boundary);
+            if (boundary.definition.bodyIds().isEmpty()) {
+                filtered.remove(boundary);
+            } else {
+                for (long bodyId : boundary.definition.bodyIds()) {
+                    final List<Impl> list = indexed.get(bodyId);
+                    if (list == null) {
+                        continue;
+                    }
+                    list.remove(boundary);
+                    if (list.isEmpty()) {
+                        indexed.remove(bodyId);
+                    }
+                }
+            }
             if (boundaries.isEmpty()) {
                 final PhysicsWorld world = worldRef.get();
                 if (world != null) {
@@ -160,6 +189,8 @@ public final class RegionBoundaries {
                 boundary.removed = true;
             }
             boundaries.clear();
+            indexed.clear();
+            filtered.clear();
             previous.clear();
             stepRunning = false;
             beforeStepDone = false;
@@ -179,11 +210,15 @@ public final class RegionBoundaries {
                 return;
             }
             for (BodyHandle body : world.bodies()) {
-                if (body.removeRequested() || !matchesAny(body)) {
+                if (body.removeRequested()) {
+                    continue;
+                }
+                final List<Impl> matched = matchedBoundaries(body);
+                if (matched == null || matched.isEmpty()) {
                     continue;
                 }
                 try {
-                    previous.put(body.id(), new Previous(body.obb().toAabb()));
+                    previous.put(body.id(), new Previous(body.obb().toAabb(), matched));
                 } catch (RuntimeException ignored) {
                     // A malformed shape must not take down the step listener.
                 }
@@ -199,7 +234,6 @@ public final class RegionBoundaries {
                 beforeStepDone = false;
                 return;
             }
-            final List<Impl> active = List.copyOf(boundaries);
             for (Map.Entry<Long, Previous> entry : previous.entrySet()) {
                 final BodyHandle body = world.body(entry.getKey());
                 if (body == null || body.removeRequested() || body.type() == BodyType.STATIC) {
@@ -211,11 +245,12 @@ public final class RegionBoundaries {
                 } catch (RuntimeException ignored) {
                     continue;
                 }
-                for (Impl boundary : active) {
-                    if (!boundary.enabled || boundary.removed || !boundary.matches(body)) {
+                final Previous snapshot = entry.getValue();
+                for (Impl boundary : snapshot.boundaries()) {
+                    if (!boundary.enabled || boundary.removed) {
                         continue;
                     }
-                    current = boundary.constrain(body, entry.getValue().bounds(), current);
+                    current = boundary.constrain(body, snapshot.bounds(), current);
                 }
             }
             previous.clear();
@@ -223,35 +258,75 @@ public final class RegionBoundaries {
             beforeStepDone = false;
         }
 
+        private List<Impl> matchedBoundaries(BodyHandle body) {
+            List<Impl> matched = null;
+            final List<Impl> indexedForBody = indexed.get(body.id());
+            if (indexedForBody != null) {
+                for (Impl boundary : indexedForBody) {
+                    if (boundary.enabled && boundary.matches(body)) {
+                        if (matched == null) {
+                            matched = new ArrayList<>(1);
+                        }
+                        matched.add(boundary);
+                    }
+                }
+            }
+            for (Impl boundary : filtered) {
+                if (boundary.enabled && boundary.matches(body)) {
+                    if (matched == null) {
+                        matched = new ArrayList<>(1);
+                    }
+                    matched.add(boundary);
+                }
+            }
+            return matched;
+        }
+
         private void capture(Impl boundary) {
             final PhysicsWorld world = worldRef.get();
             if (world == null) {
                 return;
             }
+            if (!boundary.definition.bodyIds().isEmpty()) {
+                for (long bodyId : boundary.definition.bodyIds()) {
+                    final BodyHandle body = world.body(bodyId);
+                    if (body == null || body.removeRequested()
+                            || !boundary.enabled || !boundary.matches(body)) {
+                        continue;
+                    }
+                    try {
+                        addPrevious(body.id(), body.obb().toAabb(), boundary);
+                    } catch (RuntimeException ignored) {
+                        // A malformed shape must not take down the step listener.
+                    }
+                }
+                return;
+            }
             for (BodyHandle body : world.bodies()) {
-                if (body.removeRequested() || previous.containsKey(body.id())
-                        || !boundary.enabled || !boundary.matches(body)) {
+                if (body.removeRequested() || !boundary.enabled || !boundary.matches(body)) {
                     continue;
                 }
                 try {
-                    previous.put(body.id(), new Previous(body.obb().toAabb()));
+                    addPrevious(body.id(), body.obb().toAabb(), boundary);
                 } catch (RuntimeException ignored) {
                     // A malformed shape must not take down the step listener.
                 }
             }
         }
 
-        private boolean matchesAny(BodyHandle body) {
-            for (Impl boundary : boundaries) {
-                if (boundary.enabled && boundary.matches(body)) {
-                    return true;
-                }
+        private void addPrevious(long bodyId, Aabb bounds, Impl boundary) {
+            final Previous existing = previous.get(bodyId);
+            if (existing == null) {
+                final List<Impl> matched = new ArrayList<>(1);
+                matched.add(boundary);
+                previous.put(bodyId, new Previous(bounds, matched));
+            } else if (!existing.boundaries().contains(boundary)) {
+                existing.boundaries().add(boundary);
             }
-            return false;
         }
     }
 
-    private record Previous(Aabb bounds) {
+    private record Previous(Aabb bounds, List<Impl> boundaries) {
     }
 
     private static final class Impl implements RegionBoundary {
@@ -335,6 +410,9 @@ public final class RegionBoundaries {
             final BodyType type = body.type();
             if (type == BodyType.STATIC
                     || (type == BodyType.KINEMATIC && !includeKinematic())) {
+                return false;
+            }
+            if (!definition.bodyIds().isEmpty() && !definition.bodyIds().contains(body.id())) {
                 return false;
             }
             try {
