@@ -33,6 +33,7 @@
     "region.BlockEntityRenderDispatcherRegionMixin",
     "region.ClientLevelRegionTickMixin",
     "region.ClientLevelShouldTickBlocksAtMixin",
+    "region.EntityRenderDispatcherGlassMarkerMixin",
     "region.EntityRenderDispatcherRegionMixin",
     "StructureBlockOutlineMixin",
     "StructurePickBlockMixin",

@@ -46,6 +46,7 @@ public final class WorldModule {
                 WorldEditBackends.isFallback(backend) ? " [vanilla fallback]" : "");
 
         RegionTickService.register();
+        RegionGlassMarkerService.register();
 
         ServerLevelEvents.LOAD.register((server, level) -> {
             if (!CrythstModules.isEnabled(CrythstModule.WORLD_RUNTIME)) {

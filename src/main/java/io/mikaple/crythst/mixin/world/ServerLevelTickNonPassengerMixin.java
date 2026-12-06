@@ -2,6 +2,7 @@ package io.mikaple.crythst.mixin.world;
 
 import io.mikaple.crythst.integration.minecraft.world.RegionTickHooks;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,7 +15,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ServerLevelTickNonPassengerMixin {
     @Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
     private void crythst$skipFrozenEntity(Entity entity, CallbackInfo callback) {
-        if (entity instanceof Player) {
+        // Display entities are pure interpolation/render bookkeeping and are
+        // also used as the vanilla-visible region glass markers. Freezing them
+        // would stop their position packets from reaching clients.
+        if (entity instanceof Player || entity instanceof Display) {
             return;
         }
         final ServerLevel level = (ServerLevel) (Object) this;

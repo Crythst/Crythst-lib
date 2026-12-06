@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "AuxiliaryMenuPositionMixin",
+    "BlockDisplayInvoker",
     "boundary.HopperBoundaryAccessor",
     "boundary.ServerLevelBoundaryMixin",
     "boundary.SignalGetterBoundaryMixin",
