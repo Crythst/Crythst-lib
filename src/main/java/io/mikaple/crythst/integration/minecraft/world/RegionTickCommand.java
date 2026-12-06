@@ -576,6 +576,7 @@ public final class RegionTickCommand {
         final RegionMicroExecutor.MicroResult result = last;
         source(context).sendSuccess(() -> Component.literal(
                 "Region " + region.name() + " micro x" + count
+                        + " currentStep=" + control.currentMicroStep()
                         + (result == null ? "" : " | " + result.summary())
                         + " | " + control.describe()), true);
         RegionTickSync.notifyChanged(runtime.level());

@@ -29,4 +29,9 @@ public final class BlockMicroKeys {
 
     private BlockMicroKeys() {
     }
+
+    /** Forces early class initialization so key mappings register before Options exists. */
+    public static void register() {
+        // Intentionally empty; the static fields above do the work.
+    }
 }

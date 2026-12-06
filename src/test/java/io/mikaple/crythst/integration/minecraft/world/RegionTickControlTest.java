@@ -125,4 +125,27 @@ class RegionTickControlTest {
         assertFalse(control.visualize());
         assertTrue(control.describe().contains("visualize=false"));
     }
+
+    @Test
+    void lastMicroResultIsClearedWhenMicroStateChanges() {
+        final RegionTickControl control = new RegionTickControl();
+        assertEquals("", control.lastMicroResult());
+
+        control.lastMicroResult("summary");
+        assertEquals("summary", control.lastMicroResult());
+        assertTrue(control.describe().contains("lastMicro=summary"));
+
+        control.enableMicro(RegionMicroPlan.defaults());
+        assertEquals("", control.lastMicroResult());
+        control.lastMicroResult(null);
+        assertEquals("", control.lastMicroResult());
+
+        control.lastMicroResult("summary");
+        control.resetMicro();
+        assertEquals("", control.lastMicroResult());
+
+        control.lastMicroResult("summary");
+        control.disableMicro();
+        assertEquals("", control.lastMicroResult());
+    }
 }

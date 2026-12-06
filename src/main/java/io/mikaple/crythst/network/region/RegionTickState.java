@@ -3,6 +3,8 @@ package io.mikaple.crythst.network.region;
 import io.mikaple.crythst.api.world.RegionBounds;
 import io.mikaple.crythst.api.world.WorldRegion;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -19,6 +21,13 @@ import java.util.Objects;
  * <p>{@code visualize} is a diagnostic flag: when true the client draws every
  * entity inside the region as a translucent colored glass block. It never
  * changes authoritative world state.</p>
+ *
+ * <p>The {@code micro*} components describe the region's sub-tick plan and its
+ * current position. {@code microStep} is {@code -1} when micro-timing is off,
+ * otherwise the current step reduced modulo {@code microSubSteps}.
+ * {@code microOrder} is the plan's phase order, {@code microDue} the phase ids
+ * due at {@code microStep}, and {@code microLast} the summary of the last
+ * executed micro-step (empty when none has run).</p>
  */
 public record RegionTickState(
         String name,
@@ -29,7 +38,13 @@ public record RegionTickState(
         int sprintTicks,
         int stepTicks,
         double animationTicks,
-        boolean visualize
+        boolean visualize,
+        boolean microEnabled,
+        int microStep,
+        int microSubSteps,
+        List<String> microOrder,
+        List<String> microDue,
+        String microLast
 ) {
     public RegionTickState {
         name = WorldRegion.validateName(name);
@@ -48,6 +63,44 @@ public record RegionTickState(
                 || animationTicks > RegionTickSyncProtocol.MAX_ANIMATION_TICKS) {
             throw new IllegalArgumentException("invalid animation ticks: " + animationTicks);
         }
+        if (microStep < -1 || microStep >= RegionTickSyncProtocol.MAX_MICRO_PHASES) {
+            throw new IllegalArgumentException("invalid micro step: " + microStep);
+        }
+        if (microSubSteps < 0
+                || microSubSteps > RegionTickSyncProtocol.MAX_MICRO_PHASES) {
+            throw new IllegalArgumentException("invalid micro substeps: " + microSubSteps);
+        }
+        microOrder = copyMicroIds(microOrder, "micro order");
+        microDue = copyMicroIds(microDue, "micro due");
+        microLast = microLast == null ? "" : microLast;
+        if (microLast.length() > RegionTickSyncProtocol.MAX_MICRO_RESULT_LENGTH) {
+            // A step summary is diagnostic; truncating beats failing the whole
+            // sync snapshot because a region name or note was unusually long.
+            microLast = microLast.substring(0, RegionTickSyncProtocol.MAX_MICRO_RESULT_LENGTH);
+        }
+    }
+
+    private static List<String> copyMicroIds(List<String> values, String label) {
+        if (values == null) {
+            return List.of();
+        }
+        if (values.size() > RegionTickSyncProtocol.MAX_MICRO_PHASES) {
+            throw new IllegalArgumentException(
+                    "too many " + label + " entr" + (values.size() == 1 ? "y" : "ies")
+                            + ": " + values.size());
+        }
+        final List<String> copy = new ArrayList<>(values.size());
+        for (String value : values) {
+            if (value == null) {
+                throw new IllegalArgumentException(label + " must not contain null");
+            }
+            if (value.length() > RegionTickSyncProtocol.MAX_MICRO_STRING_LENGTH) {
+                throw new IllegalArgumentException(
+                        label + " entry is too long: " + value.length());
+            }
+            copy.add(value);
+        }
+        return List.copyOf(copy);
     }
 
     /** Whether the position is inside these bounds (Y is ignored without a Y range). */
@@ -77,6 +130,12 @@ public record RegionTickState(
                 && enabled == other.enabled
                 && frozen == other.frozen
                 && Float.compare(rate, other.rate) == 0
-                && visualize == other.visualize;
+                && visualize == other.visualize
+                && microEnabled == other.microEnabled
+                && microStep == other.microStep
+                && microSubSteps == other.microSubSteps
+                && microOrder.equals(other.microOrder)
+                && microDue.equals(other.microDue)
+                && microLast.equals(other.microLast);
     }
 }

@@ -3,6 +3,8 @@ package io.mikaple.crythst.integration.fabric.network;
 import io.mikaple.crythst.Crythst;
 import io.mikaple.crythst.api.module.CrythstModule;
 import io.mikaple.crythst.api.module.CrythstModules;
+import io.mikaple.crythst.api.world.RegionMicroPlan;
+import io.mikaple.crythst.api.world.RegionTickPhase;
 import io.mikaple.crythst.api.world.WorldRegion;
 import io.mikaple.crythst.integration.minecraft.world.RegionTickControl;
 import io.mikaple.crythst.integration.minecraft.world.WorldRuntime;
@@ -221,6 +223,15 @@ public final class RegionTickSyncServer {
         final Map<String, RegionTickState> current = new LinkedHashMap<>();
         for (WorldRegion region : runtime.regions()) {
             final RegionTickControl control = runtime.tickControl(region.name());
+            final RegionMicroPlan plan = control.microPlan();
+            final int microStep = plan == null ? -1 : control.currentMicroStep();
+            final List<String> microOrder = plan == null
+                    ? List.of()
+                    : plan.order().stream().map(RegionTickPhase::id).toList();
+            final List<String> microDue = plan == null
+                    ? List.of()
+                    : plan.phasesAt(control.currentMicroStep()).stream()
+                            .map(RegionTickPhase::id).toList();
             current.put(region.name(), new RegionTickState(
                     region.name(),
                     region.bounds(),
@@ -230,7 +241,13 @@ public final class RegionTickSyncServer {
                     control.sprintTicks(),
                     control.stepTicks(),
                     levelState.animation.getOrDefault(region.name(), 0.0),
-                    control.visualize()));
+                    control.visualize(),
+                    control.microEnabled(),
+                    microStep,
+                    plan == null ? 0 : plan.subSteps(),
+                    microOrder,
+                    microDue,
+                    control.lastMicroResult()));
         }
         return current;
     }

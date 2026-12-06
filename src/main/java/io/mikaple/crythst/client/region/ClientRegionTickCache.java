@@ -5,8 +5,10 @@ import io.mikaple.crythst.network.region.RegionTickStatePayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -130,6 +132,32 @@ public final class ClientRegionTickCache {
     /** Number of cached regions. */
     public synchronized int size() {
         return entries.size();
+    }
+
+    /**
+     * Returns a snapshot of every cached region state.
+     *
+     * <p>The cache is always scoped to {@link #activeDimension()} (it is cleared
+     * when the server switches dimensions), so no extra dimension filter is
+     * applied. The returned list is immutable and safe to keep after the cache
+     * lock is released; the states themselves are immutable records.</p>
+     */
+    public synchronized List<RegionTickState> snapshot() {
+        final List<RegionTickState> states = new ArrayList<>(entries.size());
+        for (Entry entry : entries.values()) {
+            states.add(entry.state);
+        }
+        return List.copyOf(states);
+    }
+
+    /** Whether any cached region has sub-tick micro timing enabled. */
+    public synchronized boolean hasMicroRegions() {
+        for (Entry entry : entries.values()) {
+            if (entry.state.microEnabled()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Returns the authoritative state for a named region, if present. */

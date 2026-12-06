@@ -1,0 +1,8 @@
+{
+  "key.crythst.toggle_blocks": "切换 Crythst 实体方块",
+  "key.crythst.blockmicro.open": "方块微时序时间线",
+  "key.crythst.blockmicro.back": "方块微时序后退一步",
+  "key.crythst.blockmicro.forward": "方块微时序前进一步",
+  "key.crythst.region_micro.open": "区域微时序",
+  "key.crythst.region_micro.step": "区域微时序单步"
+}

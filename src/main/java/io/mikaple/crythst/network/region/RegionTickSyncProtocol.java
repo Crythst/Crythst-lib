@@ -13,11 +13,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class RegionTickSyncProtocol {
     /** Current wire version. */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
     /** Hard cap on regions in one payload. */
     public static final int MAX_REGIONS_PER_PAYLOAD = 4096;
     /** Matches {@code WorldRegion.MAX_NAME_LENGTH}. */
     public static final int MAX_REGION_NAME_LENGTH = 64;
+    /** Same bound as {@code RegionMicroPlan.MAX_SUBSTEPS}; also caps phase lists. */
+    public static final int MAX_MICRO_PHASES = 64;
+    /** Maximum length of one micro phase id in the order/due lists. */
+    public static final int MAX_MICRO_STRING_LENGTH = 64;
+    /** Maximum length of the human-readable last micro-step summary. */
+    public static final int MAX_MICRO_RESULT_LENGTH = 512;
     /** Minecraft's practical horizontal world limit, used as a sanity bound. */
     public static final int MAX_COORDINATE = 30_000_000;
     /** Same bound as {@code /regiontick sprint}. */
@@ -41,5 +47,8 @@ public final class RegionTickSyncProtocol {
         }
         PayloadTypeRegistry.clientboundPlay()
                 .register(RegionTickStatePayload.TYPE, RegionTickStatePayload.STREAM_CODEC);
+        PayloadTypeRegistry.serverboundPlay()
+                .register(RegionMicroStepPayload.RegionMicroStepC2S.TYPE,
+                        RegionMicroStepPayload.RegionMicroStepC2S.STREAM_CODEC);
     }
 }

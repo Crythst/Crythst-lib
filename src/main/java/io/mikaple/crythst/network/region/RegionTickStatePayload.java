@@ -94,6 +94,12 @@ public record RegionTickStatePayload(
             buf.writeVarInt(region.stepTicks());
             buf.writeDouble(region.animationTicks());
             buf.writeBoolean(region.visualize());
+            buf.writeBoolean(region.microEnabled());
+            buf.writeVarInt(region.microStep());
+            buf.writeVarInt(region.microSubSteps());
+            writeMicroIds(buf, region.microOrder());
+            writeMicroIds(buf, region.microDue());
+            buf.writeUtf(region.microLast(), RegionTickSyncProtocol.MAX_MICRO_RESULT_LENGTH);
         }
     }
 
@@ -131,17 +137,44 @@ public record RegionTickStatePayload(
                 final int stepTicks = buf.readVarInt();
                 final double animationTicks = buf.readDouble();
                 final boolean visualize = buf.readBoolean();
+                final boolean microEnabled = buf.readBoolean();
+                final int microStep = buf.readVarInt();
+                final int microSubSteps = buf.readVarInt();
+                final List<String> microOrder = readMicroIds(buf, "micro order");
+                final List<String> microDue = readMicroIds(buf, "micro due");
+                final String microLast = buf.readUtf(
+                        RegionTickSyncProtocol.MAX_MICRO_RESULT_LENGTH);
                 regions.add(new RegionTickState(
                         name,
                         new RegionBounds(west, north, east, south, minY, maxY, hasYRange),
                         enabled, frozen, rate, sprintTicks, stepTicks, animationTicks,
-                        visualize));
+                        visualize, microEnabled, microStep, microSubSteps,
+                        microOrder, microDue, microLast));
             }
             return new RegionTickStatePayload(
                     version, sequence, fullSnapshot, dimension, serverGameTime, regions);
         } catch (IllegalArgumentException e) {
             throw new DecoderException("invalid region tick state payload", e);
         }
+    }
+
+    private static void writeMicroIds(FriendlyByteBuf buf, List<String> ids) {
+        buf.writeVarInt(ids.size());
+        for (String id : ids) {
+            buf.writeUtf(id, RegionTickSyncProtocol.MAX_MICRO_STRING_LENGTH);
+        }
+    }
+
+    private static List<String> readMicroIds(FriendlyByteBuf buf, String label) {
+        final int count = buf.readVarInt();
+        if (count < 0 || count > RegionTickSyncProtocol.MAX_MICRO_PHASES) {
+            throw new DecoderException("invalid " + label + " count " + count);
+        }
+        final List<String> ids = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            ids.add(buf.readUtf(RegionTickSyncProtocol.MAX_MICRO_STRING_LENGTH));
+        }
+        return ids;
     }
 
     private static int readCoordinate(FriendlyByteBuf buf, String label) {

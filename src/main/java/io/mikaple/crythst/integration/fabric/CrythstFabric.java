@@ -17,6 +17,7 @@ import io.mikaple.crythst.integration.minecraft.world.WorldModule;
 import io.mikaple.crythst.integration.minecraft.worldgen.WorldGenModule;
 import io.mikaple.crythst.integration.create.CreateCompat;
 import io.mikaple.crythst.integration.fabric.network.RegionTickSync;
+import io.mikaple.crythst.integration.fabric.network.RegionMicroServerNetworking;
 import io.mikaple.crythst.integration.fabric.network.StructureSync;
 import io.mikaple.crythst.integration.fabric.network.BlockMicroServerNetworking;
 import io.mikaple.crythst.physics.portal.PortalManager;
@@ -64,6 +65,7 @@ public final class CrythstFabric implements ModInitializer {
         CreateCompat.register();
         StructureSync.registerCommon();
         RegionTickSync.registerCommon();
+        RegionMicroServerNetworking.register();
         BlockMicroServerNetworking.register();
 
         CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> {

@@ -208,7 +208,8 @@ class ClientRegionTickCacheTest {
     void disabledRegionsAreIgnoredByFreezeAndAnimation() {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         final RegionTickState disabled = new RegionTickState(
-                "disabled", box(), false, true, 5.0F, 0, 0, 10.0, false);
+                "disabled", box(), false, true, 5.0F, 0, 0, 10.0, false,
+                false, -1, 0, List.of(), List.of(), "");
         assertTrue(cache.apply(full(1L, OVERWORLD, disabled), 0L, OVERWORLD));
 
         assertFalse(cache.isFrozenAt(OVERWORLD, 0.5, 0.5, 0.5));
@@ -231,7 +232,8 @@ class ClientRegionTickCacheTest {
                                          float rate, int sprintTicks, int stepTicks,
                                          double animationTicks) {
         return new RegionTickState(name, bounds, true, frozen, rate,
-                sprintTicks, stepTicks, animationTicks, false);
+                sprintTicks, stepTicks, animationTicks, false,
+                false, -1, 0, List.of(), List.of(), "");
     }
 
     private static RegionBounds box() {

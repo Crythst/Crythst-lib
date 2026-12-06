@@ -29,6 +29,7 @@ public final class RegionTickControl {
     private double rateAccumulator;
     private RegionMicroPlan microPlan;
     private long microCursor;
+    private String lastMicroResult = "";
     private boolean visualize = true;
 
     public boolean frozen() {
@@ -188,16 +189,29 @@ public final class RegionTickControl {
     /** Enables micro-timing with the given plan. */
     public void enableMicro(RegionMicroPlan plan) {
         microPlan = Objects.requireNonNull(plan, "plan");
+        lastMicroResult = "";
     }
 
     /** Disables micro-timing; the next normal pass resumes. */
     public void disableMicro() {
         microPlan = null;
+        lastMicroResult = "";
     }
 
     /** Resets the micro-step cursor to zero without changing the plan. */
     public void resetMicro() {
         microCursor = 0L;
+        lastMicroResult = "";
+    }
+
+    /** Summary of the last executed micro-step, or an empty string when none ran. */
+    public String lastMicroResult() {
+        return lastMicroResult;
+    }
+
+    /** Records the summary of the last executed micro-step. */
+    public void lastMicroResult(String value) {
+        lastMicroResult = value == null ? "" : value;
     }
 
     /** Absolute micro-step counter. */
@@ -245,6 +259,7 @@ public final class RegionTickControl {
                 + " micro=" + (microPlan == null
                 ? "off"
                 : ("step=" + currentMicroStep() + " " + microPlan.describe()))
+                + " lastMicro=" + (lastMicroResult.isEmpty() ? "none" : lastMicroResult)
                 + " visualize=" + visualize;
     }
 }

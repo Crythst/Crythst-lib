@@ -239,6 +239,7 @@ public final class RegionTickService {
         final int step = control.takeMicroStep();
         final RegionMicroExecutor.MicroResult result = RegionMicroExecutor.execute(
                 runtime, region, control, step, randomTickSpeed, clock.chunkCursor());
+        control.lastMicroResult(result.summary());
         runtime.setClock(region.name(), new WorldRuntime.RegionClock(
                 runtime.level().getGameTime(), result.nextCursor()));
         return result;
