@@ -29,7 +29,7 @@ public final class RegionTickControl {
     private double rateAccumulator;
     private RegionMicroPlan microPlan;
     private long microCursor;
-    private boolean visualize;
+    private boolean visualize = true;
 
     public boolean frozen() {
         return frozen;
@@ -226,7 +226,7 @@ public final class RegionTickControl {
         return step;
     }
 
-    /** Whether this region's entities are drawn as colored glass blocks. */
+    /** Whether this region's entities are drawn as colored glass blocks. On by default. */
     public boolean visualize() {
         return visualize;
     }

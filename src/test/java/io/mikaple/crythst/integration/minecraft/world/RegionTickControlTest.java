@@ -117,11 +117,12 @@ class RegionTickControlTest {
     }
 
     @Test
-    void visualizationIsOffByDefaultAndDescribed() {
+    void visualizationIsOnByDefaultAndCanBeDisabled() {
         final RegionTickControl control = new RegionTickControl();
-        assertFalse(control.visualize());
-        control.visualize(true);
         assertTrue(control.visualize());
         assertTrue(control.describe().contains("visualize=true"));
+        control.visualize(false);
+        assertFalse(control.visualize());
+        assertTrue(control.describe().contains("visualize=false"));
     }
 }
