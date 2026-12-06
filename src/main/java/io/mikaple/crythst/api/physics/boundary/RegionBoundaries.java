@@ -311,6 +311,12 @@ public final class RegionBoundaries {
             final Aabb region = definition.bounds();
             final boolean vertical = definition.hasVerticalBounds();
             final double skin = definition.skin();
+            // Fast path: most constrained bodies are already inside and never
+            // touch a plane. Avoid the sweep arrays and optional AABB rebuild.
+            if (inside(previous, region, vertical, skin)
+                    && inside(current, region, vertical, skin)) {
+                return current;
+            }
             final Vector3d prevCenter = previous.center();
             final Vector3d endCenter = current.center();
             final Vector3d prevHalf = previous.halfExtents();
@@ -443,6 +449,20 @@ public final class RegionBoundaries {
                 clampCount++;
             }
             return moved ? body.obb().toAabb() : current;
+        }
+
+        private static boolean inside(Aabb box, Aabb region,
+                                      boolean vertical, double skin) {
+            final Vector3d min = box.min();
+            final Vector3d max = box.max();
+            final Vector3d regionMin = region.min();
+            final Vector3d regionMax = region.max();
+            if (min.x < regionMin.x + skin || max.x > regionMax.x - skin
+                    || min.z < regionMin.z + skin || max.z > regionMax.z - skin) {
+                return false;
+            }
+            return !vertical
+                    || (min.y >= regionMin.y + skin && max.y <= regionMax.y - skin);
         }
 
         private static double component(Vector3d vector, int axis) {
