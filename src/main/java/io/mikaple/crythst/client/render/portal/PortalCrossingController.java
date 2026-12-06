@@ -223,10 +223,15 @@ public final class PortalCrossingController {
                 transform, eyeVector, eyeHeight, centreHeight,
                 crossing.alongPositiveDirection());
         final Vector3d velocity = transform.transformDirection(sourceVelocity);
-        final float[] rotation = PortalTransform.yawPitch(transform.transformDirection(
-                PortalTransform.viewDirection(sourceYaw, sourcePitch)));
+        // Portal avoids rolling the player at all: it searches for an equivalent
+        // aim whose exit view is already upright, and only then hides whatever
+        // roll survives. The chosen aim is what the player now aims with.
+        final PortalRollAvoidance.Choice view =
+                PortalRollAvoidance.choose(sourceYaw, sourcePitch, transform);
+        final float[] rotation = {view.yaw(), view.pitch()};
         final float[] previousRotation = PortalTransform.yawPitch(transform.transformDirection(
-                PortalTransform.viewDirection(player.yRotO, player.xRotO)));
+                PortalTransform.viewDirection(player.yRotO,
+                        Mth.clamp(player.xRotO + (float) view.pitchOffset(), -90.0f, 90.0f))));
         final Vector3d previousFeet = PortalTeleportMath.previousFeetAfterCrossing(
                 transform, feet, new Vector3d(current).sub(previous));
 
@@ -235,13 +240,15 @@ public final class PortalCrossingController {
         player.setPos(feet.x, feet.y, feet.z);
         player.setYRot(rotation[0]);
         player.setXRot(rotation[1]);
-        // Keep the roll the openings imply and let the view settle upright over
-        // the next few frames (Portal-style) instead of snapping to world up.
+        // Only the roll the search could not remove is animated; with the aim
+        // already near upright this is usually nothing at all.
         PortalViewSettle.start(PortalTransform.viewDirection(rotation[0], rotation[1]), transform);
         if (Boolean.getBoolean("crythst.portal.trace")) {
             final Vector3d up = transform.transformDirection(new Vector3d(0.0, 1.0, 0.0));
-            LOGGER.info("Crythst portal settle started: portal='{}' exitUp=({}, {}, {})",
-                    portal.name(), fmt(up.x), fmt(up.y), fmt(up.z));
+            LOGGER.info("Crythst portal settle started: portal='{}' exitUp=({}, {}, {}) "
+                            + "pitchAdjust={} residualRoll={}deg",
+                    portal.name(), fmt(up.x), fmt(up.y), fmt(up.z),
+                    fmt(view.pitchOffset()), fmt(Math.toDegrees(view.residualRoll())));
         }
         player.setDeltaMovement(velocity.x, velocity.y, velocity.z);
         player.setOldPosAndRot(toVec(previousFeet),

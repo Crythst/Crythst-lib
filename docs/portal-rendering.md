@@ -180,9 +180,14 @@ Client (`PortalCrossingController`):
   opening it has already gone through,
 - updates `oldPosAndRot` so interpolation does not smear,
 - cross-dimension crossing waits for the authoritative server transition,
-- the exit orientation keeps the roll the openings imply and spins upright at a
-  constant angular rate (`PortalViewSettle`, applied by `PortalViewSettleMixin`;
-  270°/s by default, so a quarter turn takes 0.33 s and a half turn 0.67 s, and
+- the exit aim is chosen the way Portal 2 does it: the search adjusts the source
+  pitch by ±5, ±10, … ±50° and keeps the candidate whose exit view is already
+  upright, charging 1.1° of aim change per degree of roll saved
+  (`PortalRollAvoidance`), so most crossings hand over an aim that needs no spin
+  at all; `-Dcrythst.portal.rollAvoidance=false` keeps the raw transformed aim,
+- whatever roll survives that search is spun out at a constant angular rate
+  (`PortalViewSettle`, applied by `PortalViewSettleMixin`; 270°/s by default, so
+  a quarter turn takes 0.33 s and a half turn 0.67 s, and
   `-Dcrythst.portal.settleSpeed=` overrides it). The rotation is about the view
   axis, so the forward direction and the crosshair never move, and two openings
   with the same orientation produce no spin,
