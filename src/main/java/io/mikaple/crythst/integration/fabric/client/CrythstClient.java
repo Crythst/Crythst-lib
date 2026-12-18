@@ -12,6 +12,7 @@ import io.mikaple.crythst.client.render.item.CrythstItemSpecialRenderers;
 import io.mikaple.crythst.integration.minecraft.interaction.client.ClientStructureInteraction;
 import io.mikaple.crythst.integration.fabric.network.RegionTickSync;
 import io.mikaple.crythst.integration.fabric.network.StructureSync;
+import io.mikaple.crythst.client.render.RenderApiClient;
 import io.mikaple.crythst.client.render.portal.PortalRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -53,6 +54,7 @@ public final class CrythstClient implements ClientModInitializer {
         RegionTickSync.registerClient();
         SubtickClientNetworking.register();
         PortalRenderer.register();
+        RenderApiClient.register();
         ClientTickEvents.END_CLIENT_TICK.register(ClientPhysicsView::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (TOGGLE_BLOCKS.consumeClick()) {

@@ -1,8 +1,11 @@
 package io.mikaple.crythst.mixin.client;
 
 import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.resource.ResourceHandle;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import io.mikaple.crythst.api.render.CrythstRenderEvents;
+import io.mikaple.crythst.api.render.FramePassPoint;
 import io.mikaple.crythst.client.render.portal.PortalRenderManager;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LevelTargetBundle;
@@ -38,6 +41,10 @@ public abstract class PortalLevelRendererMixin {
                                             ChunkSectionsToRender chunkSectionsToRender,
                                             boolean consistentDepthRequired,
                                             CallbackInfo ci) {
-        this.targets.main = PortalRenderManager.addFramePass(frame, this.targets.main);
+        ResourceHandle<RenderTarget> main = this.targets.main;
+        main = CrythstRenderEvents.fireFramePasses(FramePassPoint.AFTER_MAIN_PASS, frame, main);
+        main = PortalRenderManager.addFramePass(frame, main);
+        main = CrythstRenderEvents.fireFramePasses(FramePassPoint.AFTER_PORTALS, frame, main);
+        this.targets.main = main;
     }
 }
