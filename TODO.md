@@ -2,6 +2,21 @@
 
 状态标记：`[ ]` 未开始，`[~]` 进行中，`[x]` 已完成。
 
+## 新需求 / 已知问题记录（2026-12-19）
+
+- [ ] **Crythst 核心库同时兼容 Minecraft 26.3 与 26.4.1**
+  - 仅本核心库需要 26.3 兼容；`Crythst-quasar`、`Crythst-creative` 等其他项目不需要。
+  - 需要一套可同时构建/运行 26.3 和 26.4.1 的配置（版本属性/独立 source set 或等价方案）。
+  - 需要核对并隔离两版之间的 Fabric API、映射及 API 差异。
+  - README、文档与发布产物需明确标注对应版本。
+
+- [ ] **传送门切割物理结构 / 切割渲染仍有 bug（先记录，后续修复）**
+  - 对应最近实现：`Crythst-quasar` `5365ec8`（`StructureCut`、`CutStructureRenderer`、
+    `LevelPhysics.cutStructuresAtPortal`、`PhysicsStructure` 切割与门户渲染修复）。
+  - 待复现并修复；重点复查切割面 UV/纹理方向与多格拼接、内部面剔除、光照一致性、
+    方块实体/移动活塞被切片的保守处理、切割后碰撞体与渲染网格对齐、传送门缓存/姿态同步。
+  - 修复时补充回归测试并用真实客户端截图验证。
+
 ## 下一步重点：沉浸式传送门（Immersive Portal）
 
 > 当前 `Crythst-docs/08-portals/immersive-portal.md` 描述的是**离屏纹理原型**，不是无缝实现。
