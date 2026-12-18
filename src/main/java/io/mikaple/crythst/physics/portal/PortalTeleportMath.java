@@ -17,7 +17,16 @@ import org.joml.Vector3dc;
  * same quaternion. This is what keeps a tilted or moving portal continuous.</p>
  */
 public final class PortalTeleportMath {
-    private static final double PLAYER_EXIT_CLEARANCE = 1.0e-3;
+    /**
+     * How far past the exit plane the player lands.
+     *
+     * <p>Non-zero on purpose: standing exactly on the plane puts the camera
+     * inside the opening, where the projected outline surrounds the eye and the
+     * destination layer has to be dropped or paints the linked side over the
+     * whole frame. Coming out a quarter of a block makes the exit a normal
+     * opening the renderer can always draw.</p>
+     */
+    private static final double PLAYER_EXIT_CLEARANCE = 0.25;
     private PortalTeleportMath() {
     }
 

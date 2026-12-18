@@ -30,6 +30,7 @@
     "PortalSectionUpdateMixin",
     "PortalTraversalCameraMixin",
     "PortalTraversalPacketMixin",
+    "PortalViewSettleMixin",
     "region.BlockEntityRenderDispatcherRegionMixin",
     "region.ClientLevelRegionTickMixin",
     "region.ClientLevelShouldTickBlocksAtMixin",

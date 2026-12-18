@@ -1,6 +1,8 @@
 package io.mikaple.crythst.client.render.portal;
 
+import io.mikaple.crythst.integration.minecraft.PlayerGravity;
 import io.mikaple.crythst.physics.portal.PortalCrossing;
+import io.mikaple.crythst.physics.portal.PortalPlane;
 import io.mikaple.crythst.physics.portal.PortalSnapshot;
 import io.mikaple.crythst.physics.portal.PortalTeleportMath;
 import io.mikaple.crythst.physics.portal.PortalTransform;
@@ -16,6 +18,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
 import java.util.List;
@@ -25,16 +29,17 @@ import java.util.UUID;
 /**
  * Client-side continuous crossing prediction.
  *
- * <p>When the local player's body centre sweeps through a linked portal, the
- * client applies the same rigid transform the server will apply: position,
- * velocity, yaw/pitch and old-position interpolation state. The camera therefore
- * continues through the opening instead of waiting for the server's end-of-tick
- * teleport. The server remains authoritative; its teleport/correction packet
- * overwrites this prediction if the two disagree.</p>
+ * <p>When the local player's body centre or interpolated eye crosses a linked
+ * portal, the client applies the same rigid transform the server will apply:
+ * position, velocity, yaw/pitch and old-position interpolation state. The
+ * camera therefore continues through the opening instead of waiting for the
+ * server's end-of-tick teleport. The server remains authoritative; its
+ * teleport/correction packet overwrites this prediction if the two disagree.</p>
  *
  * <p>Cross-dimension links are deliberately not predicted here: a client has
  * only one loaded {@code ClientLevel} and cannot move itself into another
- * dimension. Those crossings wait for the server transition.</p>
+ * dimension. Those crossings wait for the server transition; only the view
+ * hand-over is prepared from the entry frame.</p>
  */
 public final class PortalCrossingController {
     /** Matches the server teleporter so both sides suppress an immediate return. */
@@ -43,9 +48,16 @@ public final class PortalCrossingController {
     private static final int CROSS_DIMENSION_TIMEOUT_TICKS = 20;
 
     private static final Map<UUID, Integer> READY_TICK = new HashMap<>();
+    private static final Logger LOGGER = LoggerFactory.getLogger("Crythst");
+    /** How far past the plane a slipped-through eye may be and still teleport. */
+    private static final double SLIP_TOLERANCE = 0.75;
+
     private static Prediction prediction;
     private static PendingDimension pendingDimension;
     private static boolean registered;
+    /** Interpolated eye at the previous rendered frame, for frame-accurate crossings. */
+    private static Vec3 lastFrameEye;
+    private static LocalPlayer lastFramePlayer;
 
     private record Prediction(LocalPlayer player, int tick, PortalTransform transform,
                               boolean positive, PositionMoveRotation target, boolean acknowledged) {
@@ -80,7 +92,10 @@ public final class PortalCrossingController {
                 READY_TICK.clear();
                 prediction = null;
                 pendingDimension = null;
+                lastFrameEye = null;
+                lastFramePlayer = null;
                 PortalViewTransition.reset();
+                PortalViewSettle.clear();
                 PortalParticleRebase.reset();
             }
             return;
@@ -122,7 +137,10 @@ public final class PortalCrossingController {
             }
             if (portal.dimension().equals(portal.destinationDimension())) {
                 pendingDimension = null;
-                apply(player, portal, previous, current, crossing, tick);
+                final Vec3 eye = player.getEyePosition();
+                apply(player, portal, previous, current,
+                        new Vector3d(eye.x, eye.y, eye.z), player.getEyeHeight(),
+                        current.y - player.getY(), crossing, tick);
             } else {
                 // A client cannot switch dimensions itself. Defer the blend
                 // until the destination level is active: starting it now would
@@ -160,38 +178,148 @@ public final class PortalCrossingController {
         PortalViewTransition.beginFrom(pending.transform(), pending.entryOrientation());
     }
 
+    /**
+     * Frame-accurate crossing check.
+     *
+     * <p>The tick path sweeps the <em>body centre</em> once per tick, so at
+     * sprinting speed the rendered camera can be past the opening for up to a
+     * tick before the teleport lands: the opening stops drawing from behind and
+     * the player briefly sees the world behind the portal. This sweeps the
+     * interpolated <em>eye</em> between two rendered frames instead, so the
+     * transform is applied on the exact frame the view crosses the plane.</p>
+     *
+     * <p>Called once per frame before the camera is aligned with the entity.</p>
+     */
+    public static void frame(LocalPlayer player, Vec3 eye) {
+        final Minecraft minecraft = Minecraft.getInstance();
+        if (player == null || minecraft.level == null || minecraft.isPaused()
+                || player.isPassenger() || player.isSpectator() || player.isRemoved()) {
+            lastFrameEye = null;
+            return;
+        }
+        if (player != lastFramePlayer) {
+            lastFramePlayer = player;
+            lastFrameEye = null;
+        }
+        final Vec3 previousEye = lastFrameEye;
+        lastFrameEye = eye;
+        if (previousEye == null) {
+            return;
+        }
+        final Vector3d from = new Vector3d(previousEye.x, previousEye.y, previousEye.z);
+        final Vector3d to = new Vector3d(eye.x, eye.y, eye.z);
+        if (from.distanceSquared(to) < 1.0e-8) {
+            return;
+        }
+        // A tick crossing has already moved the entity to the exit side.
+        if (prediction != null && prediction.player() == player
+                && player.tickCount - prediction.tick() <= 4) {
+            return;
+        }
+        final int tick = (int) minecraft.level.getGameTime();
+        READY_TICK.entrySet().removeIf(entry -> entry.getValue() <= tick);
+        final double eyeHeight = player.getEyeHeight();
+        final List<PortalSnapshot> snapshots = PortalClientCache.effective(System.nanoTime());
+        for (PortalSnapshot portal : snapshots) {
+            if (!portal.dimension().equals(minecraft.level.dimension())
+                    || !portal.linked()
+                    || !portal.dimension().equals(portal.destinationDimension())
+                    || portal.destinationPlane() == null) {
+                continue;
+            }
+            final Integer ready = READY_TICK.get(portal.id());
+            if (ready != null && tick < ready) {
+                continue;
+            }
+            PortalCrossing.Crossing crossing =
+                    PortalCrossing.findCrossing(portal.shape(), from, to);
+            if (crossing == null || !crossing.inside()) {
+                crossing = slippedThrough(portal, from, to);
+                if (crossing == null) {
+                    continue;
+                }
+            }
+            apply(player, portal, from, to, new Vector3d(to), eyeHeight,
+                    to.y - eyeHeight, crossing, tick);
+            // The eye is now on the exit side: re-seed instead of sweeping
+            // across the whole link on the next frame.
+            lastFrameEye = null;
+            break;
+        }
+    }
+
+    /**
+     * Catches an eye that already slipped past the plane between two frames —
+     * a grazing segment whose intersection lands just outside the outline, or a
+     * sample that jumped the plane outright. Without this the tick path has to
+     * finish the crossing, and the frames in between render the world behind the
+     * opening.
+     */
+    static PortalCrossing.Crossing slippedThrough(PortalSnapshot portal,
+                                                  Vector3d previous, Vector3d current) {
+        final PortalPlane plane = portal.plane();
+        final double before = plane.signedDistance(previous);
+        final double after = plane.signedDistance(current);
+        if (before * after > 0.0 || Math.signum(before) == Math.signum(after)) {
+            return null;
+        }
+        // Still within the opening: the view is on the far side by at most one
+        // frame of travel, or exactly on the plane.
+        if (!portal.shape().contains(current, SLIP_TOLERANCE)) {
+            return null;
+        }
+        return new PortalCrossing.Crossing(before, after, new Vector3d(current), true, after < before);
+    }
+
     private static void apply(LocalPlayer player, PortalSnapshot portal,
-                              Vector3d previous, Vector3d current, PortalCrossing.Crossing crossing, int tick) {
+                              Vector3d previous, Vector3d current, Vector3d eyeVector,
+                              double eyeHeight, double centreHeight,
+                              PortalCrossing.Crossing crossing, int tick) {
         final PortalTransform transform =
                 PortalTransform.between(portal.plane(), portal.destinationPlane());
-        final Vec3 eye = player.getEyePosition();
-        final Vector3d eyeVector = new Vector3d(eye.x, eye.y, eye.z);
         final Vec3 delta = player.getDeltaMovement();
         final Vector3d sourceVelocity = new Vector3d(delta.x, delta.y, delta.z);
         final float sourceYaw = player.getYRot();
         final float sourcePitch = player.getXRot();
         final Vector3d feet = PortalTeleportMath.playerFeetAfterCrossing(
-                transform, eyeVector, player.getEyeHeight(), current.y - player.getY(),
+                transform, eyeVector, eyeHeight, centreHeight,
                 crossing.alongPositiveDirection());
         final Vector3d velocity = transform.transformDirection(sourceVelocity);
-        final float[] rotation = PortalTransform.yawPitch(transform.transformDirection(
-                PortalTransform.viewDirection(sourceYaw, sourcePitch)));
+        // Portal avoids rolling the player at all: it searches for an equivalent
+        // aim whose exit view is already upright, and only then hides whatever
+        // roll survives. The chosen aim is what the player now aims with.
+        final PortalRollAvoidance.Choice view =
+                PortalRollAvoidance.choose(sourceYaw, sourcePitch, transform);
+        final float[] rotation = {view.yaw(), view.pitch()};
         final float[] previousRotation = PortalTransform.yawPitch(transform.transformDirection(
-                PortalTransform.viewDirection(player.yRotO, player.xRotO)));
+                PortalTransform.viewDirection(player.yRotO,
+                        Mth.clamp(player.xRotO + (float) view.pitchOffset(), -90.0f, 90.0f))));
         final Vector3d previousFeet = PortalTeleportMath.previousFeetAfterCrossing(
                 transform, feet, new Vector3d(current).sub(previous));
 
         final double fallDistance = player.fallDistance;
         final boolean onGround = player.onGround();
-        // Keep the pre-crossing camera orientation, mapped through the portal,
-        // as the start of the blend.
-        PortalViewTransition.begin(transform);
+        if (PlayerGravity.hasDirectionalGravity(player)) {
+            // Directional gravity owns the camera up; let the gravity-aware
+            // transition carry the hand-over.
+            PortalViewTransition.begin(transform);
+            PortalViewSettle.clear();
+        } else {
+            // Start from the pose the portal opening was rendered from (the
+            // pre-crossing pose mapped through the link), then ease onto the
+            // aim vanilla computes over a fixed duration.
+            PortalViewSettle.startAtExit(transform);
+        }
         // Particles are world-space effects: any that are close to the player
         // on the entry side would otherwise be left behind by the teleport.
         PortalParticleRebase.rebaseNear(transform, current);
         player.setPos(feet.x, feet.y, feet.z);
         player.setYRot(rotation[0]);
         player.setXRot(rotation[1]);
+        if (Boolean.getBoolean("crythst.portal.trace")) {
+            LOGGER.info("Crythst portal hand-over started: portal='{}' pitchAdjust={} residualRoll={}deg",
+                    portal.name(), fmt(view.pitchOffset()), fmt(Math.toDegrees(view.residualRoll())));
+        }
         player.setDeltaMovement(velocity.x, velocity.y, velocity.z);
         player.setOldPosAndRot(toVec(previousFeet),
                 PortalViewTransition.nearestYaw(rotation[0], previousRotation[0]),
@@ -247,5 +375,9 @@ public final class PortalCrossingController {
 
     private static Vec3 toVec(Vector3d value) {
         return new Vec3(value.x, value.y, value.z);
+    }
+
+    private static String fmt(double value) {
+        return String.format("%.3f", value);
     }
 }
