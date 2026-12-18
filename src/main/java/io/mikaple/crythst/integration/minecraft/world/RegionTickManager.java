@@ -703,11 +703,12 @@ public final class RegionTickManager {
         if (level != runtime.level() || update == null || subtickSessions.isEmpty()) {
             return false;
         }
-        final RegionUpdateStepper stepper = activeStepper;
-        if (stepper != null && stepper.capturing()
-                && stepper.bounds() != null && stepper.bounds().contains(update.pos())) {
-            stepper.enqueuePending(update);
-            return true;
+        // While a controlled update is executing, let vanilla's neighbor
+        // updater run nested updates synchronously so operations like piston
+        // moveBlocks keep exact vanilla ordering. Only external mutations
+        // while frozen are queued for later stepping.
+        if (activeStepper != null) {
+            return false;
         }
         for (SubtickSession session : subtickSessions.values()) {
             if (!session.active()) {

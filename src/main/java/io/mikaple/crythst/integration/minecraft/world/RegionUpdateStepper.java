@@ -9,12 +9,14 @@ import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickKind;
 import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickSession;
 import io.mikaple.crythst.mixin.LevelChunkTickAccessor;
 import io.mikaple.crythst.mixin.LevelTicksAccessor;
+import io.mikaple.crythst.mixin.PistonMovingBlockEntityAccessor;
 import io.mikaple.crythst.mixin.world.ServerLevelTickInvoker;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.FullChunkStatus;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
@@ -23,6 +25,7 @@ import net.minecraft.world.level.BlockEventData;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.TickingBlockEntity;
+import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.Fluid;
@@ -94,7 +97,6 @@ final class RegionUpdateStepper {
 
     private final Deque<PendingNeighborUpdate> rootPending = new ArrayDeque<>();
     private final Deque<PendingNeighborUpdate> pendingStack = new ArrayDeque<>();
-    private final List<PendingNeighborUpdate> addedThisLayer = new ArrayList<>();
 
     private boolean executing;
     private boolean executingPending;
@@ -119,21 +121,13 @@ final class RegionUpdateStepper {
         return executing;
     }
 
-    void enqueuePending(PendingNeighborUpdate update) {
-        if (executingPending) {
-            addedThisLayer.add(update);
-        } else {
-            rootPending.addLast(update);
-        }
-    }
-
     /** Captures a neighbour/shape update caused by an external action while frozen. */
     void enqueueExternal(PendingNeighborUpdate update) {
         rootPending.addLast(update);
     }
 
     int pendingCount() {
-        return rootPending.size() + pendingStack.size() + addedThisLayer.size();
+        return rootPending.size() + pendingStack.size();
     }
 
     /**
@@ -155,7 +149,6 @@ final class RegionUpdateStepper {
             if (++guard > 100_000) {
                 rootPending.clear();
                 pendingStack.clear();
-                addedThisLayer.clear();
                 break;
             }
         }
@@ -174,7 +167,6 @@ final class RegionUpdateStepper {
         blockEntities.clear();
         rootPending.clear();
         pendingStack.clear();
-        addedThisLayer.clear();
         executing = false;
         executingPending = false;
     }
@@ -314,7 +306,6 @@ final class RegionUpdateStepper {
         blockEntities.clear();
         rootPending.clear();
         pendingStack.clear();
-        addedThisLayer.clear();
     }
 
     private void preparePhase() {
@@ -466,6 +457,7 @@ final class RegionUpdateStepper {
                     SubtickEvents.enterBlockEntityTicks(level);
                     try (RegionTickHooks.Guard ignored = RegionTickHooks.forcedTick()) {
                         task.ticker().tick();
+                        syncMovingPiston(task.pos());
                     } finally {
                         SubtickEvents.exitBlockEntityTicks();
                         endExecution();
@@ -482,12 +474,6 @@ final class RegionUpdateStepper {
     }
 
     private PendingNeighborUpdate pollPending() {
-        if (!addedThisLayer.isEmpty()) {
-            for (int i = addedThisLayer.size() - 1; i >= 0; i--) {
-                pendingStack.push(addedThisLayer.get(i));
-            }
-            addedThisLayer.clear();
-        }
         if (!pendingStack.isEmpty()) {
             return pendingStack.pop();
         }
@@ -648,6 +634,25 @@ final class RegionUpdateStepper {
             RegionTickManager.broadcastBlockEvent(level, event);
         }
         return true;
+    }
+
+    /** Sends the moving-piston intermediate progress to clients while frozen. */
+    private void syncMovingPiston(BlockPos pos) {
+        if (level.getServer() == null
+                || !(level.getBlockEntity(pos) instanceof PistonMovingBlockEntity moving)
+                || moving.isRemoved()) {
+            return;
+        }
+        final PistonMovingBlockEntityAccessor accessor =
+                (PistonMovingBlockEntityAccessor) (Object) moving;
+        final float savedProgressO = accessor.crythst$progressO();
+        accessor.crythst$setProgressO(accessor.crythst$progress());
+        final ClientboundBlockEntityDataPacket packet =
+                ClientboundBlockEntityDataPacket.create(moving);
+        accessor.crythst$setProgressO(savedProgressO);
+        level.getServer().getPlayerList().broadcast(null,
+                pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 64.0,
+                level.dimension(), packet);
     }
 
     private void beginExecution(SubtickSession session, boolean pending) {
