@@ -17,7 +17,7 @@ import java.util.List;
  *
  * <p>The selection never moves the shared {@link ViewArea}; it queries the
  * existing main-camera storage and skips sections outside it. Moving the
- * rotating storage resets section meshes in 26.3 and produced blank views plus
+ * rotating storage resets section meshes in 26.4.1 and produced blank views plus
  * main-world stutter.</p>
  */
 final class PortalSectionVisibility {

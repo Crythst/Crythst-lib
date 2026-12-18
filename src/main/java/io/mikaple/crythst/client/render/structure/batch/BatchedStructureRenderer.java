@@ -18,7 +18,7 @@ import io.mikaple.crythst.math.Aabb;
 import io.mikaple.crythst.math.Transform3d;
 import io.mikaple.crythst.physics.structure.PhysicsStructure;
 import io.mikaple.crythst.physics.structure.StructureRenderState;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.Minecraft;
@@ -57,7 +57,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * and calls {@code SubmitNodeCollector.submitBlockModel} once per block. A
  * 32,768-block structure therefore produces up to 32,768 submit nodes, and
  * every frame the feature renderer walks all of their model parts and quads.
- * In 26.3 that is the dominant cost for large moving structures.
+ * In 26.4.1 that is the dominant cost for large moving structures.
  *
  * <h2>Approach</h2>
  * This renderer mirrors the "Option C" idea used by sable's
@@ -297,7 +297,7 @@ public final class BatchedStructureRenderer {
      * Collects this frame's structure geometry. Invoked from
      * {@code LevelRenderEvents.BEFORE_GIZMOS}.
      */
-    public static void render(LevelRenderContext context) {
+    public static void render(LevelSubmitContext context) {
         final LevelRenderState levelState = context.levelState();
         submit(Minecraft.getInstance(), levelState == null ? null : levelState.cameraRenderState,
                 context.submitNodeCollector(), true);

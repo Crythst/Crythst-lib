@@ -6,7 +6,7 @@ import io.mikaple.crythst.integration.fabric.client.ClientPhysicsView;
 import io.mikaple.crythst.integration.minecraft.structure.StructureBlockSnapshots;
 import io.mikaple.crythst.physics.structure.PhysicsStructure;
 import io.mikaple.crythst.physics.structure.StructureRenderState;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -45,7 +45,7 @@ public final class StructureMovingBlockRenderer {
         }
     }
 
-    private static void collect(LevelRenderContext context) {
+    private static void collect(LevelSubmitContext context) {
         final LevelRenderState state = context.levelState();
         submit(Minecraft.getInstance(), state == null ? null : state.cameraRenderState,
                 context.poseStack(), context.submitNodeCollector());

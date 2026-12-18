@@ -136,8 +136,8 @@ public final class SimpleWorldGenerator implements WorldGenerator, WorldGenTerra
             maxY = settings.getInt(KEY_MAX_Y, DEFAULT_MAX_Y);
         }
 
-        final int defaultBaseHeight = Mth.clamp(DEFAULT_BASE_HEIGHT, minY, maxY);
-        final int defaultSeaLevel = Mth.clamp(DEFAULT_SEA_LEVEL, minY, maxY);
+        final int defaultBaseHeight = Math.clamp((long) DEFAULT_BASE_HEIGHT, minY, maxY);
+        final int defaultSeaLevel = Math.clamp((long) DEFAULT_SEA_LEVEL, minY, maxY);
         return builder()
                 .minY(minY)
                 .maxY(maxY)
@@ -180,7 +180,7 @@ public final class SimpleWorldGenerator implements WorldGenerator, WorldGenTerra
             for (int localX = 0; localX < 16; localX++) {
                 final int blockX = pos.getMinBlockX() + localX;
                 final int blockZ = pos.getMinBlockZ() + localZ;
-                final int surfaceY = Mth.clamp(heightAt(seed, blockX, blockZ), writeMinY, writeMaxY);
+                final int surfaceY = Math.clamp((long) heightAt(seed, blockX, blockZ), writeMinY, writeMaxY);
 
                 final int fillerBottom = Math.max(writeMinY, surfaceY - fillerDepth);
                 final int fillerTop = surfaceY - 1;
@@ -233,7 +233,7 @@ public final class SimpleWorldGenerator implements WorldGenerator, WorldGenTerra
                 height += (int) Math.round(noise * heightVariation);
             }
         }
-        return Mth.clamp(height, minY, maxY);
+        return Math.clamp((long) height, minY, maxY);
     }
 
     @Override

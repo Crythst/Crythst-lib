@@ -14,9 +14,9 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -178,7 +178,7 @@ class CrythstChunkGeneratorCodecTest {
         }
 
         @Override
-        public BiomeResolver createResolver(Climate.Sampler sampler) {
+        public NoiseBiomeResolver createResolver(Climate.Sampler sampler) {
             return (x, y, z) -> null;
         }
     }

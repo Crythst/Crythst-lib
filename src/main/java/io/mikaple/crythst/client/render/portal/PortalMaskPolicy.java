@@ -3,7 +3,7 @@ package io.mikaple.crythst.client.render.portal;
 /**
  * Pure policy shared by the GPU mask/depth passes and their unit tests.
  *
- * <p>Minecraft 26.3 uses reverse-Z: near is {@code 1.0} and far is {@code 0.0}.
+ * <p>Minecraft 26.4.1 uses reverse-Z: near is {@code 1.0} and far is {@code 0.0}.
  * A portal-plane fragment is visible when its depth is greater than or equal to
  * the scene depth at that pixel (the mask pipeline uses
  * {@code CompareOp.GREATER_THAN_OR_EQUAL}). Recursion combines the child and

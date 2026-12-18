@@ -17,6 +17,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -89,6 +90,7 @@ public abstract class PortalViewSettleMixin {
         }
     }
 
+    @Unique
     private static void traceHandOver(PortalViewSettle settle, Quaternionf blended,
                                       Quaternionf vanilla, CameraRenderState state) {
         final float[] viewed = PortalTransform.yawPitch(direction(blended));
@@ -101,11 +103,13 @@ public abstract class PortalViewSettleMixin {
                 fmt(state.pos.x), fmt(state.pos.y), fmt(state.pos.z));
     }
 
+    @Unique
     private static org.joml.Vector3d direction(Quaternionf orientation) {
         final Vector3f forward = orientation.transform(new Vector3f(0.0f, 0.0f, -1.0f), new Vector3f());
         return new org.joml.Vector3d(forward.x, forward.y, forward.z);
     }
 
+    @Unique
     private static String fmt(double value) {
         return String.format(java.util.Locale.ROOT, "%.2f", value);
     }

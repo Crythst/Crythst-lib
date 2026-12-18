@@ -84,8 +84,7 @@ public final class BlockMicroScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-                                   float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xD0101010);
         graphics.text(this.font, Component.literal("Crythst Block Micro Timeline"),
                 8, 8, 0xFFFFFF);
@@ -158,7 +157,7 @@ public final class BlockMicroScreen extends Screen {
         }
 
         drawDetail(graphics, rows, cursor);
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics);
     }
 
     private void drawDetail(GuiGraphicsExtractor graphics,

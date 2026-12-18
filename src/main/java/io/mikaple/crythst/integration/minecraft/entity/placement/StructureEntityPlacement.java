@@ -22,6 +22,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.storage.TagValueInput;
 import org.jetbrains.annotations.Nullable;
@@ -202,7 +203,7 @@ public final class StructureEntityPlacement {
      */
     private static StructureEntityPlacementHandler.Result placeSpawnEgg(
             StructureEntityPlacementContext context) {
-        final EntityType<?> type = SpawnEggItem.getType(context.stack());
+        final EntityType<?> type = TypedEntityData.getType(context.stack());
         if (type == null || !type.canSpawn(context.level())) {
             return StructureEntityPlacementHandler.Result.failed();
         }

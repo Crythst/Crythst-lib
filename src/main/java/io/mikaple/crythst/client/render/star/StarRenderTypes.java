@@ -1,19 +1,21 @@
 package io.mikaple.crythst.client.render.star;
 
-import io.mikaple.crythst.client.render.item.CrythstItemSpecialRenderers;
-
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.oit.OitPipelineSet;
+import io.mikaple.crythst.client.render.item.CrythstItemSpecialRenderers;
+import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.ItemRenderPipelineVariant;
 import net.minecraft.client.renderer.rendertype.CrythstRenderTypes;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
 
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -26,14 +28,14 @@ import java.util.concurrent.ConcurrentHashMap;
  *     <li>{@code crythst_star} - opaque, used for cutout quads. It joins the
  *     solid feature phase and is therefore drawn after the real solid model.</li>
  *     <li>{@code crythst_star_translucent} - blended, used for translucent
- *     quads. It joins the translucent phase, with an {@link OitPipelineSet} so
- *     improved transparency (OIT) works too.</li>
+ *     quads. It joins the translucent phase and provides OIT pipeline variants
+ *     so improved transparency (OIT) works too.</li>
  * </ul>
  *
- * <p>Both copy the bind groups, vertex format, primitive topology and culling
- * of {@link RenderPipelines#ITEM_CUTOUT} / {@link RenderPipelines#ITEM_TRANSLUCENT},
- * then replace the shaders with {@code assets/crythst/shaders/core/star.vsh/.fsh}
- * and force {@code writeDepth = false} with a reversed-Z
+ * <p>Both copy the bind groups, vertex format, primitive topology and colour
+ * targets of vanilla's item pipelines, then replace the shaders with
+ * {@code assets/crythst/shaders/core/star.vsh/.fsh} and force
+ * {@code writeDepth = false} with a reversed-Z
  * {@link CompareOp#GREATER_THAN_OR_EQUAL} test. The second pass therefore
  * decorates only pixels where the real model is already the front-most
  * surface; it can neither z-fight with the model nor write depth that would
@@ -55,8 +57,9 @@ final class StarRenderTypes {
     private static final Map<AtlasKey, RenderType> STAR_BY_ATLAS = new ConcurrentHashMap<>();
 
     private static volatile RenderPipeline opaquePipeline;
-    private static volatile RenderPipeline translucentPipeline;
-    private static volatile OitPipelineSet translucentOitPipelines;
+    private static volatile RenderPipeline translucentNonOitPipeline;
+    private static final Map<OitStage, RenderPipeline> TRANSLUCENT_OIT_PIPELINES =
+            new EnumMap<>(OitStage.class);
 
     private StarRenderTypes() {
     }
@@ -65,22 +68,28 @@ final class StarRenderTypes {
     static RenderType forAtlas(Identifier atlasLocation, boolean translucent) {
         AtlasKey key = new AtlasKey(atlasLocation, translucent);
         return STAR_BY_ATLAS.computeIfAbsent(key, ignored -> translucent
-                ? createType(STAR_TRANSLUCENT_RENDER_TYPE_NAME, translucentPipeline(),
-                atlasLocation, translucentOitPipelines())
-                : createType(STAR_RENDER_TYPE_NAME, opaquePipeline(), atlasLocation, null));
+                ? createTranslucentType(atlasLocation)
+                : createOpaqueType(atlasLocation));
     }
 
-    private static RenderType createType(String name, RenderPipeline pipeline, Identifier atlas,
-                                         OitPipelineSet oitPipelines) {
-        RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(pipeline)
+    private static RenderType createOpaqueType(Identifier atlas) {
+        RenderSetup.RenderSetupBuilder setup = RenderSetup.nonOitBuilder(opaquePipeline())
                 .withTexture("Sampler0", atlas)
                 .useLightmap()
                 .useOverlay()
                 .setOutline(RenderSetup.OutlineProperty.NONE);
-        if (oitPipelines != null) {
-            setup.setOitPipelines(oitPipelines).sortOnUpload();
-        }
-        return CrythstRenderTypes.create(name, setup.createRenderSetup());
+        return CrythstRenderTypes.create(STAR_RENDER_TYPE_NAME, setup.createRenderSetup());
+    }
+
+    private static RenderType createTranslucentType(Identifier atlas) {
+        RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(StarRenderTypes::translucentPipeline)
+                .withTexture("Sampler0", atlas)
+                .useLightmap()
+                .useOverlay()
+                .setOutline(RenderSetup.OutlineProperty.NONE)
+                .sortOnUpload();
+        return CrythstRenderTypes.create(STAR_TRANSLUCENT_RENDER_TYPE_NAME,
+                setup.createRenderSetup());
     }
 
     private static RenderPipeline opaquePipeline() {
@@ -89,7 +98,7 @@ final class StarRenderTypes {
             synchronized (StarRenderTypes.class) {
                 result = opaquePipeline;
                 if (result == null) {
-                    result = buildPipeline(RenderPipelines.ITEM_CUTOUT,
+                    result = buildPipeline(ItemRenderPipelineVariant.CUTOUT, null,
                             CrythstItemSpecialRenderers.STAR_PIPELINE);
                     opaquePipeline = result;
                 }
@@ -98,37 +107,34 @@ final class StarRenderTypes {
         return result;
     }
 
-    private static RenderPipeline translucentPipeline() {
-        RenderPipeline result = translucentPipeline;
-        if (result == null) {
-            synchronized (StarRenderTypes.class) {
-                result = translucentPipeline;
-                if (result == null) {
-                    result = buildPipeline(RenderPipelines.ITEM_TRANSLUCENT,
-                            STAR_TRANSLUCENT_PIPELINE);
-                    translucentPipeline = result;
+    private static RenderPipeline translucentPipeline(OitStage stage) {
+        if (stage == null) {
+            RenderPipeline result = translucentNonOitPipeline;
+            if (result == null) {
+                synchronized (StarRenderTypes.class) {
+                    result = translucentNonOitPipeline;
+                    if (result == null) {
+                        result = buildPipeline(ItemRenderPipelineVariant.TRANSLUCENT, null,
+                                STAR_TRANSLUCENT_PIPELINE);
+                        translucentNonOitPipeline = result;
+                    }
                 }
             }
+            return result;
         }
-        return result;
+        synchronized (TRANSLUCENT_OIT_PIPELINES) {
+            return TRANSLUCENT_OIT_PIPELINES.computeIfAbsent(stage,
+                    key -> buildPipeline(ItemRenderPipelineVariant.TRANSLUCENT, key,
+                            STAR_TRANSLUCENT_PIPELINE));
+        }
     }
 
-    private static OitPipelineSet translucentOitPipelines() {
-        OitPipelineSet result = translucentOitPipelines;
-        if (result == null) {
-            synchronized (StarRenderTypes.class) {
-                result = translucentOitPipelines;
-                if (result == null) {
-                    result = buildOitPipelines();
-                    translucentOitPipelines = result;
-                }
-            }
-        }
-        return result;
-    }
-
-    private static RenderPipeline buildPipeline(RenderPipeline base, Identifier location) {
-        RenderPipeline.Builder builder = RenderPipeline.builder()
+    private static RenderPipeline buildPipeline(ItemRenderPipelineVariant variant,
+                                                OitStage stage,
+                                                Identifier location) {
+        final RenderPipeline base = RenderPipelines.item(
+                new RenderPipelines.ItemParameters(variant, stage));
+        final RenderPipeline.Builder builder = RenderPipeline.builder()
                 // Points at our shaders: assets/crythst/shaders/core/star.{vsh,fsh}
                 .withVertexShader(CrythstItemSpecialRenderers.STAR_SHADER)
                 .withFragmentShader(CrythstItemSpecialRenderers.STAR_SHADER)
@@ -137,17 +143,35 @@ final class StarRenderTypes {
                 // discarded instead of sampling the real texture.
                 .withShaderDefine("STAR_MASK_ONLY");
 
+        if (stage != null) {
+            builder.withShaderDefine("OIT")
+                    .withShaderDefine("OIT_NUMBER_OF_DEPTH_BINS", 8)
+                    .withShaderDefine("OIT_TRANSMITTANCE_TARGET_COUNT", 2);
+            switch (stage) {
+                case DEPTH_BOUNDS -> builder
+                        .withShaderDefine("OIT_ALPHA_ONLY")
+                        .withShaderDefine("OIT_DEPTH_BOUNDS");
+                case TRANSMITTANCE -> builder
+                        .withShaderDefine("OIT_ALPHA_ONLY")
+                        .withShaderDefine("OIT_TRANSMITTANCE");
+                case ACCUMULATE -> builder
+                        .withShaderDefine("OIT_ACCUMULATE");
+            }
+        }
+
         // Preserve the vanilla item pipeline layout (uniforms, vertex format,
         // colour target format/blending). Only depth behaviour and shaders
         // differ.
         for (BindGroupLayout layout : base.getBindGroupLayouts()) {
             builder.withBindGroupLayout(layout);
         }
-        for (int i = 0; i < base.getVertexFormatBindings().size(); i++) {
-            builder.withVertexBinding(i, base.getVertexFormatBinding(i));
+        final java.util.List<VertexFormat> vertexFormats = base.getVertexFormatBindings();
+        for (int i = 0; i < vertexFormats.size(); i++) {
+            builder.withVertexBinding(i, vertexFormats.get(i));
         }
-        for (int i = 0; i < base.getColorTargetStates().size(); i++) {
-            builder.withColorTargetState(i, base.getColorTargetStates().get(i));
+        final java.util.List<ColorTargetState> colorTargets = base.getColorTargetStates();
+        for (int i = 0; i < colorTargets.size(); i++) {
+            builder.withColorTargetState(i, colorTargets.get(i));
         }
 
         return builder
@@ -168,27 +192,6 @@ final class StarRenderTypes {
         return switch (depthTest) {
             case GREATER_THAN_OR_EQUAL -> CompareOp.GREATER_THAN_OR_EQUAL;
         };
-    }
-
-    /**
-     * OIT variants for translucent star quads. The shader already contains the
-     * {@code OIT_ALPHA_ONLY}/{@code OIT_ACCUMULATE} branches; the set lets the
-     * same RenderType participate in improved transparency instead of
-     * crashing with "does not have OIT pipelines set up".
-     */
-    private static OitPipelineSet buildOitPipelines() {
-        RenderPipeline.Snippet base = RenderPipeline.builder(RenderPipelines.OIT_ITEM_SNIPPET)
-                .withBindGroupLayout(BindGroupLayouts.GLOBALS)
-                .withVertexShader(CrythstItemSpecialRenderers.STAR_SHADER)
-                .withFragmentShader(CrythstItemSpecialRenderers.STAR_SHADER)
-                .withShaderDefine("STAR_MASK_ONLY")
-                .buildSnippet();
-
-        return OitPipelineSet.builder("star_item", RenderPipeline.builder(base))
-                .withAccumulateModifier(accumulate -> accumulate
-                        .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
-                        .withBindGroupLayout(BindGroupLayouts.SAMPLER2))
-                .build();
     }
 
     private record AtlasKey(Identifier atlas, boolean translucent) {

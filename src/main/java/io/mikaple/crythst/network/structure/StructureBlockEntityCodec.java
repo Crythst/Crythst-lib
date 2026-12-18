@@ -73,7 +73,7 @@ final class StructureBlockEntityCodec {
             CompoundTag data = null;
             if (hasData) {
                 try {
-                    // 26.3 changed readNbt(NbtAccounter) to return Tag.
+                    // 26.4.1 changed readNbt(NbtAccounter) to return Tag.
                     data = (CompoundTag) buf.readNbt(
                             NbtAccounter.create(StructureSyncLimits.MAX_BLOCK_ENTITY_ENTRY_BYTES));
                 } catch (RuntimeException e) {

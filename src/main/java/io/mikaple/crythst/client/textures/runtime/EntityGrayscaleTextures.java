@@ -9,7 +9,7 @@ import java.util.concurrent.CompletableFuture;
 /**
  * Entity-side facade over {@link RuntimeTextureCache}.
  *
- * <p>Entity renderers in 26.3 no longer draw immediately: they extract a
+ * <p>Entity renderers in 26.4.1 no longer draw immediately: they extract a
  * render state and submit models through {@code SubmitNodeCollector}. The
  * texture swap therefore happens where the render type is chosen, not inside a
  * {@code bindTexture} call. This class provides the two pieces such a call site

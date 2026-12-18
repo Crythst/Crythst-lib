@@ -1,9 +1,10 @@
 package io.mikaple.crythst.integration.minecraft.world;
 
+import net.minecraft.server.permissions.PermissionCheck;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.FloatArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -12,6 +13,7 @@ import io.mikaple.crythst.api.world.RegionMicroPlan;
 import io.mikaple.crythst.api.world.RegionTickPhase;
 import io.mikaple.crythst.api.world.RegionTickSchedule;
 import io.mikaple.crythst.api.world.WorldRegion;
+import io.mikaple.crythst.integration.minecraft.CommandSuggestions;
 import io.mikaple.crythst.integration.fabric.network.BlockMicroServerNetworking;
 import io.mikaple.crythst.integration.fabric.network.RegionTickSync;
 import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateEvent;
@@ -19,9 +21,10 @@ import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateReco
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.permissions.Permissions;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -81,30 +84,33 @@ public final class RegionTickCommand {
 
     private static LiteralArgumentBuilder<CommandSourceStack> root() {
         return Commands.literal("regiontick")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                .then(Commands.argument("region", StringArgumentType.word())
-                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
-                                WorldRuntime.get(context.getSource().getLevel())
-                                        .store().names(), builder))
+                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                .then(Commands.argument("region", StringArgument.word())
+                        .suggests(CommandSuggestions.serverOnly((server, source, builder) ->
+                                SuggestionContext.suggest(
+                                        source.level() instanceof ServerLevel level
+                                                ? WorldRuntime.get(level).store().names()
+                                                : List.of(),
+                                        builder)))
                         .then(Commands.literal("freeze")
                                 .executes(context -> freeze(context, true)))
                         .then(Commands.literal("unfreeze")
                                 .executes(context -> freeze(context, false)))
                         .then(Commands.literal("rate")
                                 .then(Commands.argument("rate",
-                                                FloatArgumentType.floatArg(
+                                                FloatArgument.floatArg(
                                                         RegionTickControl.MIN_RATE,
                                                         RegionTickControl.MAX_RATE))
                                         .executes(RegionTickCommand::rate)))
                         .then(Commands.literal("sprint")
                                 .then(Commands.argument("ticks",
-                                                IntegerArgumentType.integer(1, 1_000_000))
+                                                IntegerArgument.integer(1, 1_000_000))
                                         .executes(RegionTickCommand::sprint))
                                 .then(Commands.literal("stop")
                                         .executes(RegionTickCommand::stopSprint)))
                         .then(Commands.literal("step")
                                 .then(Commands.argument("ticks",
-                                                IntegerArgumentType.integer(1, 1_000_000))
+                                                IntegerArgument.integer(1, 1_000_000))
                                         .executes(RegionTickCommand::step))
                                 .then(Commands.literal("stop")
                                         .executes(RegionTickCommand::stopStep)))
@@ -119,24 +125,24 @@ public final class RegionTickCommand {
                                         .executes(RegionTickCommand::microQuery))
                                 .then(Commands.literal("order")
                                         .then(Commands.argument("phases",
-                                                        StringArgumentType.greedyString())
+                                                        StringArgument.greedyString())
                                                 .executes(RegionTickCommand::microOrder)))
                                 .then(Commands.literal("substeps")
                                         .then(Commands.argument("count",
-                                                        IntegerArgumentType.integer(
+                                                        IntegerArgument.integer(
                                                                 1, RegionMicroPlan.MAX_SUBSTEPS))
                                                 .executes(RegionTickCommand::microSubSteps)))
                                 .then(Commands.literal("offset")
                                         .then(Commands.argument("phase",
-                                                        StringArgumentType.word())
+                                                        StringArgument.word())
                                                 .then(Commands.argument("step",
-                                                                IntegerArgumentType.integer(
+                                                                IntegerArgument.integer(
                                                                         0,
                                                                         RegionMicroPlan.MAX_SUBSTEPS - 1))
                                                         .executes(RegionTickCommand::microOffset))))
                                 .then(Commands.literal("step")
                                         .then(Commands.argument("count",
-                                                        IntegerArgumentType.integer(1, 1000))
+                                                        IntegerArgument.integer(1, 1000))
                                                 .executes(RegionTickCommand::microStep))
                                         .executes(context -> microStep(context, 1))))
                         .then(Commands.literal("blockmicro")
@@ -150,17 +156,17 @@ public final class RegionTickCommand {
                                         .executes(RegionTickCommand::blockMicroQuery))
                                 .then(Commands.literal("step")
                                         .then(Commands.argument("count",
-                                                        IntegerArgumentType.integer(1, 256))
+                                                        IntegerArgument.integer(1, 256))
                                                 .executes(RegionTickCommand::blockMicroStep))
                                         .executes(context -> blockMicroStep(context, 1)))
                                 .then(Commands.literal("back")
                                         .then(Commands.argument("count",
-                                                        IntegerArgumentType.integer(1, 256))
+                                                        IntegerArgument.integer(1, 256))
                                                 .executes(RegionTickCommand::blockMicroBack))
                                         .executes(context -> blockMicroStep(context, -1)))
                                 .then(Commands.literal("jump")
                                         .then(Commands.argument("row",
-                                                        IntegerArgumentType.integer(
+                                                        IntegerArgument.integer(
                                                                 0, BlockUpdateRecorder.MAX_ROWS - 1))
                                                 .executes(RegionTickCommand::blockMicroJump))))
                         .then(Commands.literal("visualize")
@@ -203,7 +209,7 @@ public final class RegionTickCommand {
         if (!region.enabled()) {
             throw ERROR_DISABLED.create();
         }
-        final float value = FloatArgumentType.getFloat(context, "rate");
+        final float value = FloatArgument.getFloat(context, "rate");
         final RegionTickControl control = runtime.tickControl(region.name());
         control.rate(value);
         activate(runtime, region);
@@ -225,7 +231,7 @@ public final class RegionTickCommand {
         if (control.frozen()) {
             throw ERROR_FROZEN.create();
         }
-        final int ticks = IntegerArgumentType.getInteger(context, "ticks");
+        final int ticks = IntegerArgument.getInteger(context, "ticks");
         control.sprint(ticks);
         activate(runtime, region);
         source(context).sendSuccess(() -> Component.literal(
@@ -257,7 +263,7 @@ public final class RegionTickCommand {
         if (!control.frozen()) {
             throw ERROR_NOT_FROZEN.create();
         }
-        final int ticks = IntegerArgumentType.getInteger(context, "ticks");
+        final int ticks = IntegerArgument.getInteger(context, "ticks");
         control.step(ticks);
         activate(runtime, region);
         source(context).sendSuccess(() -> Component.literal(
@@ -355,17 +361,17 @@ public final class RegionTickCommand {
 
     private static int blockMicroStep(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
-        return blockMicroStep(context, IntegerArgumentType.getInteger(context, "count"));
+        return blockMicroStep(context, IntegerArgument.getInteger(context, "count"));
     }
 
     private static int blockMicroBack(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
-        return blockMicroStep(context, -IntegerArgumentType.getInteger(context, "count"));
+        return blockMicroStep(context, -IntegerArgument.getInteger(context, "count"));
     }
 
     private static int blockMicroJump(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
-        final int row = IntegerArgumentType.getInteger(context, "row");
+        final int row = IntegerArgument.getInteger(context, "row");
         return blockMicroFeedback(context, BlockUpdateRecorder.jump(
                 runtime(context).level(), row));
     }
@@ -488,7 +494,7 @@ public final class RegionTickCommand {
         final WorldRegion region = enabledRegion(context);
         final RegionTickControl control = runtime.tickControl(region.name());
         final List<RegionTickPhase> order = parsePhases(
-                StringArgumentType.getString(context, "phases"));
+                StringArgument.getString(context, "phases"));
         final RegionMicroPlan plan = control.microEnabled()
                 ? control.microPlan() : RegionMicroPlan.defaults();
         try {
@@ -509,7 +515,7 @@ public final class RegionTickCommand {
         final WorldRuntime runtime = runtime(context);
         final WorldRegion region = enabledRegion(context);
         final RegionTickControl control = runtime.tickControl(region.name());
-        final int count = IntegerArgumentType.getInteger(context, "count");
+        final int count = IntegerArgument.getInteger(context, "count");
         final RegionMicroPlan plan = control.microEnabled()
                 ? control.microPlan() : RegionMicroPlan.defaults();
         try {
@@ -533,11 +539,11 @@ public final class RegionTickCommand {
         final RegionTickPhase phase;
         try {
             phase = RegionTickPhase.parse(
-                    StringArgumentType.getString(context, "phase"));
+                    StringArgument.getString(context, "phase"));
         } catch (IllegalArgumentException error) {
             throw commandError(error);
         }
-        final int step = IntegerArgumentType.getInteger(context, "step");
+        final int step = IntegerArgument.getInteger(context, "step");
         final RegionMicroPlan plan = control.microEnabled()
                 ? control.microPlan() : RegionMicroPlan.defaults();
         try {
@@ -555,7 +561,7 @@ public final class RegionTickCommand {
 
     private static int microStep(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
-        return microStep(context, IntegerArgumentType.getInteger(context, "count"));
+        return microStep(context, IntegerArgument.getInteger(context, "count"));
     }
 
     private static int microStep(CommandContext<CommandSourceStack> context, int count)
@@ -665,7 +671,7 @@ public final class RegionTickCommand {
 
     private static WorldRegion region(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
-        final String name = StringArgumentType.getString(context, "region");
+        final String name = StringArgument.getString(context, "region");
         return runtime(context).region(name).orElseThrow(ERROR_UNKNOWN::create);
     }
 

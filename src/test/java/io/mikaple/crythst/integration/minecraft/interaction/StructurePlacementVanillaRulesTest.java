@@ -268,7 +268,7 @@ class StructurePlacementVanillaRulesTest {
          */
         @SuppressWarnings("unused")
         private FakeLevel() {
-            super(null, null, null, null, false, false, 0L, 384);
+            super(null, null, null, null, false, 0);
         }
 
         @Override
@@ -386,7 +386,7 @@ class StructurePlacementVanillaRulesTest {
         }
 
         @Override
-        public Holder<net.minecraft.world.level.biome.Biome> getUncachedNoiseBiome(int x, int y, int z) {
+        public Holder<net.minecraft.world.level.biome.Biome> getUncachedBiome(int x, int y, int z) {
             return null;
         }
 
@@ -426,11 +426,6 @@ class StructurePlacementVanillaRulesTest {
                             net.minecraft.core.particles.ParticleOptions largeParticles,
                             net.minecraft.util.random.WeightedList<net.minecraft.core.particles.ExplosionParticleInfo> blockParticles,
                             Holder<net.minecraft.sounds.SoundEvent> sound) {
-        }
-
-        @Override
-        public String gatherChunkSourceStats() {
-            return "";
         }
 
         @Override

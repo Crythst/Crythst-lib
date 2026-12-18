@@ -17,7 +17,7 @@ import org.joml.Vector4f;
  * leak into the view. The x/y terms and therefore the screen-space UV mapping
  * are unchanged; only the depth row is replaced.</p>
  *
- * <p>Minecraft 26.3 uses a reverse-Z, zero-to-one projection
+ * <p>Minecraft 26.4.1 uses a reverse-Z, zero-to-one projection
  * ({@code near -> 1}, {@code far -> 0}). The other conventions are provided so
  * the math remains testable and future-proof.</p>
  */
@@ -29,7 +29,7 @@ public final class PortalClip {
         NEGATIVE_ONE_TO_ONE,
         /** D3D/Vulkan default: {@code near -> 0}, {@code far -> 1}. */
         ZERO_TO_ONE,
-        /** Minecraft 26.3 / RenderPearl: {@code near -> 1}, {@code far -> 0}. */
+        /** Minecraft 26.4.1 / RenderPearl: {@code near -> 1}, {@code far -> 0}. */
         ZERO_TO_ONE_REVERSED
     }
 

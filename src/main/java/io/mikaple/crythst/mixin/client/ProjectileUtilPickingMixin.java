@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * Gravity-frame rays for vanilla helpers that sample an entity's eye/look
  * directly instead of going through {@link Entity#pick}.
  *
- * <p>26.3's attack-range component builds its melee ray in
+ * <p>26.4.1's attack-range component builds its melee ray in
  * {@link ProjectileUtil#getHitEntitiesAlong}, and brush-like items use
  * {@link ProjectileUtil#getHitResultOnViewVector}. Both bypass the
  * {@code LocalPlayer} pick path, so they need the same gravity-frame samples to

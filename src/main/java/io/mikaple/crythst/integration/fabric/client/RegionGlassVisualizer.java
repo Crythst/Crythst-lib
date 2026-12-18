@@ -11,7 +11,10 @@ import net.minecraft.util.debug.DebugValueAccess;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.component.DyedItemColor;
 import net.minecraft.world.phys.AABB;
+
+import java.util.List;
 
 /**
  * Draws every entity inside a visually-tracked region as a translucent colored
@@ -71,7 +74,8 @@ public final class RegionGlassVisualizer implements DebugRenderer.SimpleDebugRen
         } else {
             box = box.inflate(INFLATE);
         }
-        final int rgb = RegionGlassMarker.color(entity.getUUID()).getTextureDiffuseColor();
+        final int rgb = DyedItemColor.applyDyes((DyedItemColor) null,
+                List.of(RegionGlassMarker.color(entity.getUUID()))).rgb() & 0x00FF_FFFF;
         final int fill = (0x66 << 24) | (rgb & 0x00FF_FFFF);
         final int stroke = (0xFF << 24) | (rgb & 0x00FF_FFFF);
         Gizmos.cuboid(box, GizmoStyle.strokeAndFill(stroke, STROKE_WIDTH, fill));

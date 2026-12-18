@@ -486,7 +486,7 @@ public final class EmptyPhysicsLevel implements AutoCloseable {
             storage = LevelStorageSource.createDefault(storageDirectory).createAccess("world");
             final AuxiliaryServerLevel voidLevel = new AuxiliaryServerLevel(
                     server, accessor.crythst$executor(), storage,
-                    data, key, stem, false, host.getSeed(), List.of(), false, host);
+                    data, key, stem, List.of(), false, host);
             voidLevel.noSave = true;
             final EmptyPhysicsLevel auxiliary = new EmptyPhysicsLevel(voidLevel, host, storageDirectory, storage);
             voidLevel.attach(auxiliary);
@@ -2223,7 +2223,7 @@ public final class EmptyPhysicsLevel implements AutoCloseable {
         sortDueTicks(due);
         for (ScheduledTick<Fluid> tick : due) {
             final FluidState state = level.getFluidState(tick.pos());
-            if (state.getType().isSame(tick.type())) {
+            if (state.getType() == tick.type()) {
                 state.tick(level, tick.pos(), level.getBlockState(tick.pos()));
                 totalFluidTicks++;
             }
@@ -3050,10 +3050,9 @@ public final class EmptyPhysicsLevel implements AutoCloseable {
         private AuxiliaryServerLevel(MinecraftServer server, java.util.concurrent.Executor executor,
                                      net.minecraft.world.level.storage.LevelStorageSource.LevelStorageAccess storage,
                                      ServerLevelData data, ResourceKey<Level> dimension, LevelStem stem,
-                                     boolean debug, long seed,
                                      List<net.minecraft.world.level.CustomSpawner> spawners,
                                      boolean tickTime, ServerLevel host) {
-            super(server, executor, storage, data, dimension, stem, debug, seed, spawners, tickTime);
+            super(server, executor, storage, data, dimension, stem, spawners, tickTime);
             this.host = host;
         }
 

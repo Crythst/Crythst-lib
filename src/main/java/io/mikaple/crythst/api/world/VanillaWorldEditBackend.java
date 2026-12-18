@@ -9,7 +9,7 @@ import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueInput;
@@ -98,7 +98,7 @@ public final class VanillaWorldEditBackend implements WorldEditBackend {
             final BlockEntity oldEntity = current.hasBlockEntity()
                     ? level.getBlockEntity(pos) : null;
             final List<ItemStack> drops = options.dropItems() && !current.isAir()
-                    ? Block.getDrops(current, level, pos, oldEntity)
+                    ? Block.getDrops(current, level, pos, oldEntity, null, ItemStack.EMPTY)
                     : List.of();
 
             if (options.spawnParticles() && !current.isAir()) {
@@ -117,9 +117,11 @@ public final class VanillaWorldEditBackend implements WorldEditBackend {
             }
 
             if (options.playSound()) {
-                final SoundType sound = change.state().getSoundType();
-                level.playSound(null, pos, sound.getPlaceSound(), SoundSource.BLOCKS,
-                        (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+                final BlockSoundSet sound = change.state().getSounds(level);
+                sound.placeSound().ifPresent(event -> level.playSound(
+                        null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                        event, SoundSource.BLOCKS,
+                        (sound.volume() + 1.0F) / 2.0F, sound.pitch() * 0.8F));
             }
 
             if (!drops.isEmpty()) {

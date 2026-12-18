@@ -55,6 +55,7 @@ class StructurePathIndexTest {
         bindTags(Fluids.LAVA.builtInRegistryHolder(), FluidTags.LAVA);
         bindTags(Blocks.OAK_FENCE.builtInRegistryHolder(), BlockTags.FENCES);
         bindTags(Blocks.COBBLESTONE_WALL.builtInRegistryHolder(), BlockTags.WALLS);
+        bindTags(Blocks.CACTUS.builtInRegistryHolder(), BlockTags.PATHFINDING_DAMAGING);
     }
 
     @AfterAll
@@ -63,6 +64,7 @@ class StructurePathIndexTest {
         bindTags(Fluids.LAVA.builtInRegistryHolder());
         bindTags(Blocks.OAK_FENCE.builtInRegistryHolder());
         bindTags(Blocks.COBBLESTONE_WALL.builtInRegistryHolder());
+        bindTags(Blocks.CACTUS.builtInRegistryHolder());
     }
 
     @SafeVarargs

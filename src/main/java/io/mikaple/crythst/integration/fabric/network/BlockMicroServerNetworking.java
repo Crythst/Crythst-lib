@@ -151,7 +151,7 @@ public final class BlockMicroServerNetworking {
     }
 
     private static boolean allowed(ServerPlayer player) {
-        return Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)
-                .test(player.createCommandSourceStack());
+        return player.createCommandSourceStack().permissions()
+                .hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
     }
 }

@@ -55,8 +55,7 @@ public final class RegionMicroScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-                                   float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xD0101010);
         graphics.text(this.font, Component.literal("Crythst Region Micro Timing"),
                 8, 8, 0xFFFFFF);
@@ -110,7 +109,7 @@ public final class RegionMicroScreen extends Screen {
             graphics.disableScissor();
         }
 
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics);
     }
 
     @Override

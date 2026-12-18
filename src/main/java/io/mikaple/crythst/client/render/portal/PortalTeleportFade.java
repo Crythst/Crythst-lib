@@ -54,7 +54,12 @@ public final class PortalTeleportFade {
         }
         registered = true;
         ClientTickEvents.END_CLIENT_TICK.register(PortalTeleportFade::tick);
-        HudElementRegistry.addLast(ELEMENT_ID, PortalTeleportFade::extract);
+        HudElementRegistry.addLast(ELEMENT_ID, new net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement() {
+            @Override
+            public void extractRenderState(GuiGraphicsExtractor graphics) {
+                PortalTeleportFade.extract(graphics, Minecraft.getInstance().getDeltaTracker());
+            }
+        });
     }
 
     private static void tick(Minecraft minecraft) {

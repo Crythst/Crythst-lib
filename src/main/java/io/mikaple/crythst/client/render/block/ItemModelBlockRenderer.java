@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.Block;
  * Example {@link SpecialBlockRenderer} that renders a block as its own item
  * model.
  *
- * <p>This is the 26.3 equivalent of EnderTech's Enderite block renderer, but it
+ * <p>This is the 26.4.1 equivalent of EnderTech's Enderite block renderer, but it
  * does not use a block entity and never calls
  * {@code BlockEntityRenderer#submit}. The block's item stack is resolved with
  * {@link ItemModelResolver#updateForNonLiving} using

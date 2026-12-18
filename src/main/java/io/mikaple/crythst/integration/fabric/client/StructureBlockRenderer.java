@@ -9,7 +9,7 @@ import io.mikaple.crythst.physics.material.PhysicsMaterial;
 import io.mikaple.crythst.physics.structure.PhysicsStructure;
 import io.mikaple.crythst.physics.structure.StructureRenderState;
 import io.mikaple.crythst.physics.voxel.VoxelBox;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -32,7 +32,7 @@ import java.util.List;
  * structure are drawn by {@link LooseBodyRenderer}, not here. Geometry is
  * submitted through the vanilla {@link SubmitNodeCollector} with
  * {@link RenderTypes#debugFilledBox()}, so it is depth-tested against terrain
- * and participates in the normal 26.3 render pipeline.</p>
+ * and participates in the normal 26.4.1 render pipeline.</p>
  *
  * <p>This class only reads immutable snapshots produced on the server thread.
  * It never calls {@code body()}, {@code pose()} or {@code obb()} on a
@@ -89,7 +89,7 @@ public final class StructureBlockRenderer {
      * {@code LevelRenderEvents.BEFORE_GIZMOS}, where a valid submit collector
      * and identity pose stack are available.
      */
-    public static void render(LevelRenderContext context) {
+    public static void render(LevelSubmitContext context) {
         final LevelRenderState levelState = context.levelState();
         submit(Minecraft.getInstance(), levelState == null ? null : levelState.cameraRenderState,
                 context.submitNodeCollector());

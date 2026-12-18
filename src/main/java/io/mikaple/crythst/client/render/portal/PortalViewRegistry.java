@@ -55,7 +55,7 @@ final class PortalViewRegistry {
                 Crythst.MOD_ID, "portal_view/" + portal.id());
         final PortalViewTexture texture = new PortalViewTexture(
                 "crythst_portal_view_" + portal.id(), newTarget, sampler);
-        Minecraft.getInstance().getTextureManager().register(textureId, texture);
+        PortalViewTexture.register(Minecraft.getInstance().getTextureManager(), textureId, texture);
         final PortalViewTarget created = new PortalViewTarget(
                 portal.id(), textureId, texture, newTarget);
         targets.put(portal.id(), created);

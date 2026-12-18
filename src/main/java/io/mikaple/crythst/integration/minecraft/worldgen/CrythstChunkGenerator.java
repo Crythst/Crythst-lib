@@ -17,10 +17,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.NaturalSpawner;
-import net.minecraft.world.level.NoiseColumn;
+import net.minecraft.world.level.levelgen.NoiseColumn;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -134,7 +133,7 @@ public final class CrythstChunkGenerator extends ChunkGenerator {
         }
         final int maxY = (int) resolvedMaxY;
         this.seaLevel = settings.findInt(SimpleWorldGenerator.KEY_SEA_LEVEL)
-                .orElse(Mth.clamp(SimpleWorldGenerator.DEFAULT_SEA_LEVEL, minY, maxY));
+                .orElse(Math.clamp(SimpleWorldGenerator.DEFAULT_SEA_LEVEL, minY, maxY));
         this.fallbackSampler = SimpleWorldGenerator.fromSettings(settings);
 
         if (!WorldGenRegistry.contains(generatorId)) {
@@ -161,7 +160,6 @@ public final class CrythstChunkGenerator extends ChunkGenerator {
                                                        Blender blender,
                                                        RandomState randomState,
                                                        StructureManager structureManager,
-                                                       BiomeManager biomeManager,
                                                        @Nullable WorldGenRegion carverBiomeRegion,
                                                        Set<Holder<Biome>> possibleBiomes) {
         if (SharedConstants.debugVoidTerrain(chunk.getPos())) {
@@ -190,19 +188,6 @@ public final class CrythstChunkGenerator extends ChunkGenerator {
     }
 
     @Override
-    public int getBaseHeight(int x,
-                             int z,
-                             Heightmap.Types type,
-                             LevelHeightAccessor heightAccessor,
-                             RandomState randomState) {
-        final long seed = seed(randomState);
-        final int surfaceY = sampler(seed).surfaceHeightAt(seed, x, z);
-        final boolean fluidCounts = type.isOpaque().test(Blocks.WATER.defaultBlockState());
-        final int topY = fluidCounts ? Math.max(surfaceY, seaLevel) : surfaceY;
-        return Mth.clamp(topY + 1, heightAccessor.getMinY(), heightAccessor.getMaxY() + 1);
-    }
-
-    @Override
     public NoiseColumn getBaseColumn(int x,
                                      int z,
                                      LevelHeightAccessor heightAccessor,
@@ -211,13 +196,20 @@ public final class CrythstChunkGenerator extends ChunkGenerator {
         final WorldGenTerrainSampler sampler = sampler(seed);
         final int columnMinY = heightAccessor.getMinY();
         final int columnHeight = heightAccessor.getHeight();
-        final BlockState[] states = new BlockState[columnHeight];
-        final BlockState air = Blocks.AIR.defaultBlockState();
+        final NoiseColumn column = new NoiseColumn(columnMinY, columnHeight);
         for (int index = 0; index < columnHeight; index++) {
-            final BlockState state = sampler.blockAt(seed, x, z, columnMinY + index);
-            states[index] = state == null ? air : state;
+            final int y = columnMinY + index;
+            final BlockState state = sampler.blockAt(seed, x, z, y);
+            if (state == null || state.isAir()) {
+                continue;
+            }
+            if (state.getFluidState().isEmpty()) {
+                column.setSolid(y);
+            } else {
+                column.setFluid(y, state);
+            }
         }
-        return new NoiseColumn(columnMinY, states);
+        return column;
     }
 
     @Override
@@ -237,8 +229,7 @@ public final class CrythstChunkGenerator extends ChunkGenerator {
 
     @Override
     public int getSpawnHeight(LevelHeightAccessor heightAccessor) {
-        return Mth.clamp(fallbackSampler.baseHeight() + 1,
-                heightAccessor.getMinY(), heightAccessor.getMaxY() + 1);
+        return Math.clamp(fallbackSampler.baseHeight() + 1, heightAccessor.getMinY(), heightAccessor.getMaxY() + 1);
     }
 
     @Override
@@ -256,13 +247,13 @@ public final class CrythstChunkGenerator extends ChunkGenerator {
     }
 
     @Override
-    public void addDebugScreenInfo(List<String> result,
+    public void addDebugScreenInfo(java.util.function.BiConsumer<String, String> result,
                                    RandomState randomState,
                                    BlockPos feetPos,
                                    SamplerContext samplerContext) {
         final long seed = seed(randomState);
-        result.add("Crythst generator: " + generatorId);
-        result.add("Crythst height: " + sampler(seed)
+        result.accept("Crythst generator", generatorId.toString());
+        result.accept("Crythst height", sampler(seed)
                 .surfaceHeightAt(seed, feetPos.getX(), feetPos.getZ())
                 + " (minY=" + minY + ", height=" + height + ", sea=" + seaLevel + ')');
     }

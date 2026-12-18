@@ -1,12 +1,11 @@
 package io.mikaple.crythst.client.render.portal;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import io.mikaple.crythst.Crythst;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.resources.Identifier;
@@ -33,7 +32,7 @@ final class PortalPassRenderTypes {
     private static final Identifier COMPOSITE_FRAGMENT =
             Identifier.fromNamespaceAndPath(Crythst.MOD_ID, "core/portal_composite");
     private static final Identifier SCREENQUAD =
-            Identifier.withDefaultNamespace("core/screenquad");
+            Identifier.withDefaultNamespace("core/screentriangle");
 
     private static RenderPipeline mask;
     private static RenderPipeline maskDepth;
@@ -56,7 +55,7 @@ final class PortalPassRenderTypes {
                             .withVertexBinding(0, DefaultVertexFormat.POSITION)
                             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                             .withColorTargetState(new ColorTargetState(
-                                    Optional.empty(), GpuFormat.RGBA8_UNORM, 15))
+                                    Optional.empty(), 15))
                             // Read-only depth test against the pre-layer depth
                             // snapshot. Reverse-Z: nearer fragments have larger
                             // depth, so an occluder in front fails the test.
@@ -95,7 +94,7 @@ final class PortalPassRenderTypes {
                             .withVertexBinding(0, DefaultVertexFormat.POSITION)
                             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                             .withColorTargetState(new ColorTargetState(
-                                    Optional.empty(), GpuFormat.RGBA8_UNORM,
+                                    Optional.empty(),
                                     ColorTargetState.WRITE_NONE))
                             .withDepthStencilState(new DepthStencilState(
                                     CompareOp.GREATER_THAN_OR_EQUAL, true))
@@ -123,7 +122,7 @@ final class PortalPassRenderTypes {
                             .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1)
                             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                             .withColorTargetState(new ColorTargetState(
-                                    Optional.empty(), GpuFormat.RGBA8_UNORM,
+                                    Optional.empty(),
                                     ColorTargetState.WRITE_NONE))
                             .withDepthStencilState(new DepthStencilState(
                                     CompareOp.ALWAYS_PASS, true))
@@ -149,7 +148,7 @@ final class PortalPassRenderTypes {
                             .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1_SAMPLER2)
                             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                             .withColorTargetState(new ColorTargetState(
-                                    Optional.empty(), GpuFormat.RGBA8_UNORM, 15))
+                                    Optional.empty(), 15))
                             .withCull(false)
                             .build();
                     composite = result;

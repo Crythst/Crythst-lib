@@ -13,7 +13,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.RenderShape;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -89,7 +89,7 @@ public final class StructureMiningEffects {
         }
         if (tick >= nextSoundTick) {
             nextSoundTick = tick + SOUND_INTERVAL_TICKS;
-            playHitSound(state, hit.getLocation());
+            playHitSound(state, minecraft.level, hit.getLocation());
         }
     }
 
@@ -162,17 +162,20 @@ public final class StructureMiningEffects {
         return new AABB(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
     }
 
-    private static void playHitSound(BlockState state, Vec3 location) {
-        final SoundType sound = state.getSoundType();
+    private static void playHitSound(BlockState state, ClientLevel level, Vec3 location) {
+        final BlockSoundSet sound = state.getSounds(level);
+        if (sound.hitSound().isEmpty()) {
+            return;
+        }
         final Minecraft minecraft = Minecraft.getInstance();
         if (minecraft == null || minecraft.getSoundManager() == null) {
             return;
         }
         minecraft.getSoundManager().play(new SimpleSoundInstance(
-                sound.getHitSound(),
+                sound.hitSound().get(),
                 SoundSource.BLOCKS,
-                (sound.getVolume() + 1.0F) / 8.0F,
-                sound.getPitch() * 0.5F,
+                (sound.volume() + 1.0F) / 8.0F,
+                sound.pitch() * 0.5F,
                 SoundInstance.createUnseededRandom(),
                 BlockPos.containing(location)));
     }

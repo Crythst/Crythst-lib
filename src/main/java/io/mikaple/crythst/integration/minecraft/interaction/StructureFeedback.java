@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
@@ -142,9 +142,9 @@ public final class StructureFeedback {
 
     private static void play(ServerLevel level, Vector3dc center, BlockState state,
                              boolean breaking, float volume, RandomSource random) {
-        final SoundType sound = state.getSoundType();
-        final SoundEvent event = breaking ? sound.getBreakSound() : sound.getPlaceSound();
-        if (event == null) {
+        final BlockSoundSet sound = state.getSounds(level);
+        final var event = breaking ? sound.breakSound() : sound.placeSound();
+        if (event.isEmpty()) {
             return;
         }
         final float pitch = 0.95f + random.nextFloat() * 0.1f;
@@ -153,7 +153,7 @@ public final class StructureFeedback {
         // its normal linear distance attenuation instead of playing it as a
         // listener-relative sound.
         level.playSound(null, center.x(), center.y(), center.z(),
-                event, SoundSource.BLOCKS, volume, pitch);
+                event.get(), SoundSource.BLOCKS, volume, pitch);
     }
 
     private static double clampScale(double blockScale) {

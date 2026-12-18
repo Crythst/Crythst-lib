@@ -1,5 +1,6 @@
 package io.mikaple.crythst.integration.minecraft.interaction;
 
+import net.minecraft.server.permissions.PermissionCheck;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -9,6 +10,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
@@ -31,16 +33,16 @@ public final class StructureInteractionCommand {
                                 CommandBuildContext buildContext,
                                 Commands.CommandSelection selection) {
         dispatcher.register(Commands.literal("crythstinteraction")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                 .then(Commands.literal("ray").executes(StructureInteractionCommand::inspect))
                 .then(Commands.literal("mine").executes(StructureInteractionCommand::mine))
                 .then(Commands.literal("place").executes(StructureInteractionCommand::place))
                 .then(Commands.literal("water").executes(StructureInteractionCommand::water)));
         dispatcher.register(Commands.literal("crythstmine")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                 .executes(StructureInteractionCommand::mine));
         dispatcher.register(Commands.literal("crythstplace")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                 .executes(StructureInteractionCommand::place));
     }
 

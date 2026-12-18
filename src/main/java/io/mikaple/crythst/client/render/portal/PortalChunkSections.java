@@ -6,6 +6,7 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.DynamicGpuData;
 import net.minecraft.client.renderer.DynamicGpuDataStorageMapped;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -18,9 +19,11 @@ import net.minecraft.util.Util;
 import org.joml.Matrix4fc;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Dedicated chunk-section GPU data for the portal destination pass.
@@ -66,10 +69,10 @@ final class PortalChunkSections implements AutoCloseable {
                                   List<SectionRenderDispatcher.RenderSection> sections,
                                   int atlasWidth, int atlasHeight,
                                   OptionsRenderState options) {
-        final Map<ChunkSectionLayer, List<RenderPass.Draw<GpuBufferSlice[]>>> drawsPerLayer =
+        final Map<ChunkSectionLayer, List<GroupBuilder>> groupsPerLayer =
                 new EnumMap<>(ChunkSectionLayer.class);
         for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {
-            drawsPerLayer.put(layer, new ArrayList<>());
+            groupsPerLayer.put(layer, new ArrayList<>());
         }
         final List<DynamicGpuData.ChunkSectionInfo> sectionInfos = new ArrayList<>();
         int largestIndexCount = 0;
@@ -78,11 +81,12 @@ final class PortalChunkSections implements AutoCloseable {
             dispatcher.lock();
             final long fadeDuration = Util.toMillis(options.chunkSectionFadeInTime);
             final long now = Util.getMillis();
+            final int texelBlockSize = BindGroupLayouts.TERRAIN_VERTEX_TEXEL_FORMAT.blockSize();
             try {
                 for (SectionRenderDispatcher.RenderSection section : sections) {
                     final SectionMesh sectionMesh = section.getSectionMesh();
                     final BlockPos renderOffset = section.getRenderOrigin();
-                    int sectionInfoIndex = -1;
+                    final float visibility = section.getVisibility(now, fadeDuration);
                     for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {
                         final SectionMesh.SectionDraw draw = sectionMesh.getSectionDraw(layer);
                         final SectionRenderDispatcher.RenderSectionBufferSlice slice =
@@ -91,34 +95,48 @@ final class PortalChunkSections implements AutoCloseable {
                                 || (draw.hasCustomIndexBuffer() && slice.indexBuffer() == null)) {
                             continue;
                         }
-                        if (sectionInfoIndex == -1) {
-                            sectionInfoIndex = sectionInfos.size();
-                            sectionInfos.add(new DynamicGpuData.ChunkSectionInfo(
-                                    renderOffset.getX(), renderOffset.getY(), renderOffset.getZ(),
-                                    section.getVisibility(now, fadeDuration)));
-                        }
-
                         final GpuBuffer vertexBuffer = slice.vertexBuffer();
-                        final int firstIndex;
-                        final IndexType indexType;
                         final GpuBuffer indexBuffer;
+                        final IndexType indexType;
+                        final int firstIndex;
                         if (!draw.hasCustomIndexBuffer()) {
                             largestIndexCount = Math.max(largestIndexCount, draw.indexCount());
-                            firstIndex = 0;
-                            indexType = null;
                             indexBuffer = null;
+                            indexType = null;
+                            firstIndex = 0;
                         } else {
                             indexBuffer = slice.indexBuffer();
                             indexType = draw.indexType();
                             firstIndex = (int) (slice.indexBufferOffset() / indexType.bytes);
                         }
-                        final int baseVertex = (int) (slice.vertexBufferOffset()
-                                / layer.pipeline(false).getVertexFormatBinding(0).getVertexSize());
 
+                        final long faceCount = draw.indexCount() / 6L;
+                        final long vertexEndOffset = slice.vertexBufferOffset()
+                                + faceCount * layer.vertexBufferFaceSize();
+                        final int bufferStartOffset = (int) Long.divideUnsigned(
+                                slice.vertexBufferOffset(), texelBlockSize);
+                        final int bakedBufferOffset = (int) Long.divideUnsigned(
+                                vertexEndOffset, texelBlockSize);
+                        final int sectionInfoIndex = sectionInfos.size();
+                        sectionInfos.add(new DynamicGpuData.ChunkSectionInfo(
+                                renderOffset.getX(), renderOffset.getY(), renderOffset.getZ(),
+                                visibility, bufferStartOffset, bakedBufferOffset));
+
+                        final List<GroupBuilder> layerGroups = groupsPerLayer.get(layer);
+                        GroupBuilder group = null;
+                        if (!layerGroups.isEmpty()) {
+                            final GroupBuilder last = layerGroups.getLast();
+                            if (last.sameBuffers(vertexBuffer, indexBuffer, indexType)) {
+                                group = last;
+                            }
+                        }
+                        if (group == null) {
+                            group = new GroupBuilder(vertexBuffer, indexBuffer, indexType);
+                            layerGroups.add(group);
+                        }
                         final int uniformIndex = sectionInfoIndex;
-                        drawsPerLayer.get(layer).add(new RenderPass.Draw<>(
-                                0, vertexBuffer, indexBuffer, indexType,
-                                firstIndex, draw.indexCount(), baseVertex,
+                        group.draws.add(new RenderPass.Draw<>(
+                                firstIndex, draw.indexCount(), 0,
                                 (sectionUbos, uploader) ->
                                         uploader.setUniform("ChunkSection", sectionUbos[uniformIndex])));
                     }
@@ -127,10 +145,26 @@ final class PortalChunkSections implements AutoCloseable {
                 dispatcher.unlock();
             }
         }
+
+        final Map<ChunkSectionLayer, List<ChunkSectionsToRender.DrawSeparateDrawGroup>> drawGroupsPerLayer =
+                new EnumMap<>(ChunkSectionLayer.class);
         for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {
+            final List<GroupBuilder> builders = groupsPerLayer.get(layer);
             if (layer.translucent()) {
-                drawsPerLayer.put(layer, drawsPerLayer.get(layer).reversed());
+                Collections.reverse(builders);
+                for (GroupBuilder group : builders) {
+                    Collections.reverse(group.draws);
+                }
             }
+            final List<ChunkSectionsToRender.DrawSeparateDrawGroup> groups = new ArrayList<>();
+            for (GroupBuilder group : builders) {
+                groups.add(new ChunkSectionsToRender.DrawSeparateDrawGroup(
+                        group.vertexBuffer.slice(),
+                        group.indexBuffer == null ? null : group.indexBuffer.slice(),
+                        group.indexType,
+                        List.copyOf(group.draws)));
+            }
+            drawGroupsPerLayer.put(layer, groups);
         }
 
         if (largestIndexCount != 0) {
@@ -143,12 +177,35 @@ final class PortalChunkSections implements AutoCloseable {
         final GpuBufferSlice[] sectionInfoSlices = this.chunkSections.writeData(
                 sectionInfos.toArray(new DynamicGpuData.ChunkSectionInfo[0]));
         return new ChunkSectionsToRender.DrawSeparate(
-                terrainTransform, drawsPerLayer, largestIndexCount, sectionInfoSlices);
+                terrainTransform, drawGroupsPerLayer, largestIndexCount, sectionInfoSlices);
     }
 
     @Override
     public void close() {
         this.chunkSections.close();
         this.terrainTransforms.close();
+    }
+
+    private static final class GroupBuilder {
+        final GpuBuffer vertexBufferSource;
+        final GpuBuffer indexBufferSource;
+        final IndexType indexType;
+        final GpuBuffer vertexBuffer;
+        final GpuBuffer indexBuffer;
+        final List<RenderPass.Draw<GpuBufferSlice[]>> draws = new ArrayList<>();
+
+        GroupBuilder(GpuBuffer vertexBuffer, GpuBuffer indexBuffer, IndexType indexType) {
+            this.vertexBufferSource = vertexBuffer;
+            this.indexBufferSource = indexBuffer;
+            this.indexType = indexType;
+            this.vertexBuffer = vertexBuffer;
+            this.indexBuffer = indexBuffer;
+        }
+
+        boolean sameBuffers(GpuBuffer vertexBuffer, GpuBuffer indexBuffer, IndexType indexType) {
+            return this.vertexBufferSource == vertexBuffer
+                    && this.indexBufferSource == indexBuffer
+                    && Objects.equals(this.indexType, indexType);
+        }
     }
 }

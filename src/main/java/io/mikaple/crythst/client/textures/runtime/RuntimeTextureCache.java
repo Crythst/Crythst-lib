@@ -3,10 +3,12 @@ package io.mikaple.crythst.client.textures.runtime;
 import com.mojang.blaze3d.platform.NativeImage;
 import io.mikaple.crythst.client.textures.GrayscaleColorizer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,6 +16,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -27,21 +30,19 @@ import java.util.function.Supplier;
  *
  * <h2>No-reload contract</h2>
  *
- * <p>Nothing in this class calls {@code Minecraft.reloadResourcePacks()},
- * {@link TextureManager#reload}, or {@code TextureManager.registerForNextReload}.
- * A generated texture is uploaded immediately and is visible on the next frame.
- * The resource manager is only used to <em>read</em> the grayscale PNG; reading a
- * resource does not start a reload.</p>
+ * <p>Nothing in this class calls {@code Minecraft.reloadResourcePacks()} or
+ * triggers a resource reload. A generated texture is uploaded immediately and is
+ * visible on the next frame. The resource manager is only used to <em>read</em>
+ * the grayscale PNG; reading a resource does not start a reload.</p>
  *
  * <h2>Lifetime and memory</h2>
  *
- * <p>A {@link DynamicTexture} owns both a CPU-side {@link NativeImage} and a GPU
- * texture. {@link #get} keeps the registered texture alive until
- * {@link #clear()}/{@link #releaseAll()} is called, at which point the texture is
- * unregistered with {@link TextureManager#release(Identifier)} (which closes it).
- * GPU cost is {@code width * height * 4} bytes for the single mip level; the
- * CPU-side image costs the same again. Generated textures are not part of any
- * resource pack and are not persisted.</p>
+ * <p>A generated texture is backed by a GPU texture owned by the
+ * {@link TextureManager} entry. The CPU-side {@link NativeImage} is closed
+ * immediately after upload. {@link #get} keeps the registered texture alive
+ * until {@link #clear()}/{@link #releaseAll()} is called, at which point the
+ * entry is released with {@link TextureManager#release(Identifier)}. Generated
+ * textures are not part of any resource pack and are not persisted.</p>
  *
  * <h2>Threading</h2>
  *
@@ -51,16 +52,6 @@ import java.util.function.Supplier;
  * the client thread with {@link Minecraft#submit}. The cache itself is a
  * {@link ConcurrentHashMap}, and creation is serialised by one lock so repeated
  * calls cannot register two textures for the same key.</p>
- *
- * <h2>26.3 details</h2>
- *
- * <p>{@link DynamicTexture}'s image constructor allocates a single-mip,
- * {@code RGBA8_UNORM} GPU texture and calls {@code upload()} itself exactly
- * once. Do not call {@code upload()} again. The source PNG is decoded by
- * {@link NativeImage#read(InputStream)}, which always yields an RGBA image;
- * tinting is done in ARGB (the convention of {@link GrayscaleColorizer}) and
- * written back with {@link NativeImage#setPixel(int, int, int)}, which converts
- * ARGB to the ABGR byte layout expected by the GPU upload.</p>
  */
 public final class RuntimeTextureCache {
 
@@ -114,12 +105,16 @@ public final class RuntimeTextureCache {
 
             final Identifier dynamicId = Identifier.fromNamespaceAndPath(
                     DYNAMIC_NAMESPACE, key.dynamicPath());
-            final DynamicTexture texture = createTexture(grayscaleSource, key, dynamicId);
+            final TextureManager textureManager = Minecraft.getInstance().getTextureManager();
+            final TintedTextureProvider provider = new TintedTextureProvider(
+                    grayscaleSource, key, dynamicId);
+            textureManager.registerProvider(dynamicId, provider);
             try {
-                Minecraft.getInstance().getTextureManager().register(dynamicId, texture);
+                // Force the provider to prepare/upload immediately; the manager
+                // otherwise loads lazily on first render.
+                textureManager.getTexture(dynamicId);
             } catch (RuntimeException e) {
-                // The texture was never owned by the manager, so close it here.
-                texture.close();
+                textureManager.release(dynamicId);
                 throw e;
             }
             byKey.put(key, dynamicId);
@@ -169,10 +164,7 @@ public final class RuntimeTextureCache {
     /**
      * Synchronously removes and closes every texture created by this cache.
      *
-     * <p>Must be called on the client/render thread. Vanilla
-     * {@link TextureManager#release(Identifier)} removes the entry and closes the
-     * {@link DynamicTexture}; closing it a second time here would be redundant,
-     * so this method only calls {@code release}.</p>
+     * <p>Must be called on the client/render thread.</p>
      */
     public void releaseAll() {
         requireClientThread("RuntimeTextureCache.releaseAll()");
@@ -181,7 +173,6 @@ public final class RuntimeTextureCache {
         synchronized (creationLock) {
             for (final Identifier dynamicId : byKey.values()) {
                 try {
-                    // release() calls safeClose() -> AbstractTexture.close().
                     textureManager.release(dynamicId);
                 } catch (RuntimeException e) {
                     LOGGER.warn("Failed to release runtime texture {}", dynamicId, e);
@@ -235,28 +226,6 @@ public final class RuntimeTextureCache {
                 grayscaleSource.toString(), primaryColor, outlineColor));
     }
 
-    private static DynamicTexture createTexture(Identifier sourceId,
-                                                RuntimeTextureKey key,
-                                                Identifier dynamicId) {
-        final NativeImage source = loadImage(sourceId);
-        NativeImage tinted = null;
-        try {
-            tinted = tint(source, key);
-            final NativeImage uploaded = tinted;
-            final Supplier<String> label = () -> "crythst runtime " + dynamicId;
-            // The image constructor creates the RGBA8 GPU texture and calls
-            // upload() once as part of construction; no second upload() here.
-            return new DynamicTexture(label, uploaded);
-        } catch (RuntimeException | Error e) {
-            if (tinted != null) {
-                tinted.close();
-            }
-            throw e;
-        } finally {
-            source.close();
-        }
-    }
-
     private static NativeImage tint(NativeImage source, RuntimeTextureKey key) {
         final int width = source.getWidth();
         final int height = source.getHeight();
@@ -267,9 +236,8 @@ public final class RuntimeTextureCache {
                 : GrayscaleColorizer.tintWithOutline(
                         sourcePixels, width, height, key.primaryColor(), key.outlineColor());
 
-        // DynamicTexture always creates an RGBA8_UNORM GPU texture in 26.3.
-        // Re-encode to the same format explicitly instead of assuming the
-        // decoded image has a particular component layout.
+        // Re-encode to RGBA8 explicitly instead of assuming the decoded image
+        // has a particular component layout.
         final NativeImage result = new NativeImage(NativeImage.Format.RGBA, width, height, false);
         try {
             for (int y = 0; y < height; y++) {
@@ -285,9 +253,9 @@ public final class RuntimeTextureCache {
         }
     }
 
-    private static NativeImage loadImage(Identifier sourceId) {
-        final Minecraft minecraft = Minecraft.getInstance();
-        final Optional<Resource> resource = minecraft.getResourceManager().getResource(sourceId);
+    private static NativeImage loadImage(ResourceManager resources, Identifier sourceId)
+            throws IOException {
+        final Optional<Resource> resource = resources.getResource(sourceId);
         if (resource.isPresent()) {
             try (InputStream in = resource.get().open()) {
                 return NativeImage.read(in);
@@ -304,9 +272,9 @@ public final class RuntimeTextureCache {
         try (InputStream in = RuntimeTextureCache.class.getClassLoader()
                 .getResourceAsStream(classpath)) {
             if (in == null) {
-                throw new IllegalStateException("Missing runtime texture source " + sourceId
-                        + " (also tried classpath " + classpath + ")", new FileNotFoundException(
-                        classpath));
+                throw new FileNotFoundException(
+                        "Missing runtime texture source " + sourceId
+                                + " (also tried classpath " + classpath + ")");
             }
             return NativeImage.read(in);
         } catch (IOException e) {
@@ -321,6 +289,73 @@ public final class RuntimeTextureCache {
             throw new IllegalStateException(operation
                     + " must run on the Minecraft client/render thread; "
                     + "use the getAsync(...) overload from other threads");
+        }
+    }
+
+    /** Intermediary CPU-side state produced by {@link TintedTextureProvider}. */
+    private static final class TintedState implements TextureProvider.IntermediaryResources {
+        private NativeImage image;
+
+        private TintedState(NativeImage image) {
+            this.image = image;
+        }
+
+        @Override
+        public void close() {
+            if (image != null) {
+                image.close();
+                image = null;
+            }
+        }
+    }
+
+    private static final class TintedTextureProvider
+            implements TextureProvider<TintedState, TextureResources> {
+        private final Identifier sourceId;
+        private final RuntimeTextureKey key;
+        private final Identifier dynamicId;
+
+        private TintedTextureProvider(Identifier sourceId, RuntimeTextureKey key,
+                                      Identifier dynamicId) {
+            this.sourceId = sourceId;
+            this.key = key;
+            this.dynamicId = dynamicId;
+        }
+
+        @Override
+        public TintedState prepareState(ResourceManager resources, Identifier id) throws IOException {
+            final NativeImage source = loadImage(resources, sourceId);
+            try {
+                return new TintedState(tint(source, key));
+            } finally {
+                source.close();
+            }
+        }
+
+        @Override
+        public TintedState missingState() {
+            final NativeImage missing = new NativeImage(NativeImage.Format.RGBA, 1, 1, false);
+            missing.setPixel(0, 0, 0xFFFF00FF);
+            return new TintedState(missing);
+        }
+
+        @Override
+        public TextureResources createTexture(TintedState state, Identifier id) {
+            final NativeImage uploaded = state.image;
+            final Supplier<String> label = () -> "crythst runtime " + dynamicId;
+            return TextureResources.from2dImage(label, uploaded);
+        }
+
+        @Override
+        public void dumpContents(Identifier id, Path path, TextureResources handle) {
+            // Runtime textures are diagnostic-only; no dump support needed.
+        }
+
+        @Override
+        public void releaseTexture(TextureResources handle) {
+            if (handle != null) {
+                handle.close();
+            }
         }
     }
 }

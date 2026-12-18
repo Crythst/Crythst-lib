@@ -35,6 +35,7 @@ import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
@@ -322,7 +323,7 @@ final class PortalRenderPass {
         final int renderDistance = Math.max(2, minecraft.options.getEffectiveRenderDistance());
         final FogData fog;
         try {
-            fog = fogRenderer.setupFog(realCamera, renderDistance, deltaTracker, 0.0f, level);
+            fog = fogRenderer.setupFog(realCamera, renderDistance, deltaTracker, 0.0f, level, false);
             fogRenderer.updateBuffer(fog);
         } finally {
             cameraAccess.crythst$setPosition(savedPos);
@@ -348,16 +349,11 @@ final class PortalRenderPass {
         // final depth restore puts the pre-layer depth back outside the mask.
         encoder.clearColorTexture(main.getColorTexture(), fogColor);
 
-        // 5. Destination sky. SkyRenderer creates its own full-screen pass, so
-        // the snapshot/composite restores the screen outside the opening.
-        final SkyRenderer skyRenderer = levelRenderer.skyRenderer();
-        if (skyRenderer != null
-                && layer.state().skyRenderState.skybox != DimensionType.Skybox.NONE) {
-            skyRenderer.render(fogSlice, layer.state().skyRenderState);
-        }
-
-        // 6. Destination world into the main colour+depth attachments.
-        renderDestinationWorld(minecraft, levelRenderer, layer, main, mask, index);
+        // 5. Destination world into the main colour+depth attachments. The
+        // destination sky is rendered inside that same pass before the terrain
+        // and features; the snapshot/composite restores the screen outside the
+        // opening.
+        renderDestinationWorld(minecraft, levelRenderer, layer, main, mask, index, fogColor);
 
         // 7. Composite: keep destination pixels inside the opening, restore the
         // snapshot outside it. Layer 2 also multiplies by the parent mask.
@@ -431,17 +427,16 @@ final class PortalRenderPass {
         if (bytes <= 0 || bytes > maskBufferBytes) {
             return;
         }
-        final RenderPassDescriptor descriptor = RenderPassDescriptor.builder(
-                        () -> "Crythst portal occlusion depth")
-                .withColorAttachment(main.getColorTextureView())
-                .withDepthAttachment(main.getDepthTextureView())
-                .withRenderArea(new RenderPass.RenderArea(
-                        mask.minX(), mask.minY(), mask.width(), mask.height()))
-                .build();
+        final RenderPassDescriptor.Builder descriptorBuilder = RenderPassDescriptor.builder(
+                () -> "Crythst portal occlusion depth", RenderPassLayouts.COLOR_DEPTH);
+        descriptorBuilder.withAttachment(main.getColorTextureView());
+        descriptorBuilder.withAttachment(main.getDepthTextureView());
+        final RenderPassDescriptor descriptor = descriptorBuilder.build(new RenderPass.RenderArea(
+                mask.minX(), mask.minY(), mask.width(), mask.height()));
         try (RenderPass renderPass = RenderSystem.getDevice()
                 .createCommandEncoder().createRenderPass(descriptor)) {
             renderPass.setPipeline(RenderSystem.getCompiledPipeline(
-                    PortalPassRenderTypes.maskDepth()));
+                    PortalPassRenderTypes.maskDepth(), RenderPassLayouts.COLOR_DEPTH.subpass(0)));
             renderPass.setVertexBuffer(0, maskBuffer.slice(0, bytes));
             renderPass.draw(mask.vertexCount(), 1, 0, 0);
         }
@@ -466,7 +461,8 @@ final class PortalRenderPass {
 
     private void renderDestinationWorld(Minecraft minecraft, LevelRenderer levelRenderer,
                                         PortalRenderData layer, RenderTarget main,
-                                        PortalMaskGeometry.Mask mask, int index) {
+                                        PortalMaskGeometry.Mask mask, int index,
+                                        Vector4f fogColor) {
         final LevelRenderState state = layer.state();
         final OptionsRenderState options = minecraft.gameRenderer
                 .gameRenderState().optionsRenderState;
@@ -511,33 +507,39 @@ final class PortalRenderPass {
             final GpuSampler sampler = RenderSystem.getSamplerCache()
                     .getClampToEdge(FilterMode.LINEAR);
             final var blockAtlas = minecraft.getTextureManager()
-                    .getTexture(TextureAtlas.LOCATION_BLOCKS).getTextureView();
+                    .getTexture(TextureAtlas.LOCATION_BLOCKS).textureView();
             final RenderPass.RenderArea area = new RenderPass.RenderArea(
                     mask.minX(), mask.minY(), mask.width(), mask.height());
 
-            final RenderPassDescriptor descriptor = RenderPassDescriptor.builder(
-                            () -> "Crythst portal destination")
-                    .withColorAttachment(main.getColorTextureView())
-                    .withDepthAttachment(main.getDepthTextureView())
-                    .withRenderArea(area)
-                    .build();
+            final RenderPassDescriptor.Builder descriptorBuilder = RenderPassDescriptor.builder(
+                    () -> "Crythst portal destination", RenderPassLayouts.COLOR_DEPTH);
+            descriptorBuilder.withAttachment(main.getColorTextureView());
+            descriptorBuilder.withAttachment(main.getDepthTextureView());
+            final RenderPassDescriptor descriptor = descriptorBuilder.build(area);
             try (RenderPass renderPass = RenderSystem.getDevice()
                     .createCommandEncoder().createRenderPass(descriptor)) {
                 RenderSystem.bindDefaultUniforms(renderPass);
+                final SkyRenderer skyRenderer = levelRenderer.skyRenderer();
+                if (skyRenderer != null
+                        && state.skyRenderState.skybox != DimensionType.Skybox.NONE) {
+                    skyRenderer.prepare(state.skyRenderState);
+                    skyRenderer.render(state.skyRenderState, renderPass, fogColor);
+                }
                 chunkSections.renderGroup(ChunkSectionLayerGroup.OPAQUE, renderPass,
-                        sampler, blockAtlas, state.renderWireframeTerrain);
+                        sampler, blockAtlas, null, state.renderWireframeTerrain, false);
                 featureFrame.executeSolid(renderPass);
                 featureFrame.executeTranslucent(renderPass);
                 chunkSections.renderGroup(ChunkSectionLayerGroup.TRANSLUCENT, renderPass,
-                        sampler, blockAtlas, state.renderWireframeTerrain);
+                        sampler, blockAtlas, null, state.renderWireframeTerrain, false);
                 featureFrame.executeTranslucentAfterTerrain(renderPass);
                 if (cloudRenderer != null) {
                     cloudRenderer.render(options.cloudStatus, renderPass);
                 }
-                levelRenderer.weatherEffectRenderer().render(state.weatherRenderState, renderPass);
+                levelRenderer.weatherEffectRenderer().render(
+                        state.weatherRenderState, renderPass, null);
                 levelRenderer.worldBorderRenderer().render(
                         state.worldBorderRenderState, renderPass,
-                        state.cameraRenderState.pos, renderDistance);
+                        state.cameraRenderState.pos, renderDistance, null);
             }
         } finally {
             if (cloudRenderer != null) {
@@ -600,17 +602,16 @@ final class PortalRenderPass {
         buffer.flip();
         encoder.writeToBuffer(maskBuffer.slice(0, bytes), buffer);
 
-        final RenderPassDescriptor descriptor = RenderPassDescriptor.builder(
-                        () -> "Crythst portal mask")
-                .withColorAttachment(targets.mask.getColorTextureView())
-                .withDepthAttachment(targets.snapshot.getDepthTextureView())
-                .withRenderArea(new RenderPass.RenderArea(
-                        mask.minX(), mask.minY(), mask.width(), mask.height()))
-                .build();
+        final RenderPassDescriptor.Builder descriptorBuilder = RenderPassDescriptor.builder(
+                () -> "Crythst portal mask", RenderPassLayouts.COLOR_DEPTH);
+        descriptorBuilder.withAttachment(targets.mask.getColorTextureView());
+        descriptorBuilder.withAttachment(targets.snapshot.getDepthTextureView());
+        final RenderPassDescriptor descriptor = descriptorBuilder.build(new RenderPass.RenderArea(
+                mask.minX(), mask.minY(), mask.width(), mask.height()));
         try (RenderPass renderPass = RenderSystem.getDevice()
                 .createCommandEncoder().createRenderPass(descriptor)) {
             renderPass.setPipeline(RenderSystem.getCompiledPipeline(
-                    PortalPassRenderTypes.mask()));
+                    PortalPassRenderTypes.mask(), RenderPassLayouts.COLOR_DEPTH.subpass(0)));
             renderPass.setVertexBuffer(0, maskBuffer.slice(0, bytes));
             renderPass.draw(mask.vertexCount(), 1, 0, 0);
         }
@@ -625,14 +626,14 @@ final class PortalRenderPass {
         final GpuTextureView parentMask = parentMask(main, targets, layer);
         final GpuSampler nearest = RenderSystem.getSamplerCache()
                 .getClampToEdge(FilterMode.NEAREST);
-        final RenderPassDescriptor descriptor = RenderPassDescriptor.builder(
-                        () -> "Crythst portal depth clear")
-                .withColorAttachment(main.getColorTextureView())
-                .withDepthAttachment(main.getDepthTextureView())
-                .build();
+        final RenderPassDescriptor.Builder descriptorBuilder = RenderPassDescriptor.builder(
+                () -> "Crythst portal depth clear", RenderPassLayouts.COLOR_DEPTH);
+        descriptorBuilder.withAttachment(main.getColorTextureView());
+        descriptorBuilder.withAttachment(main.getDepthTextureView());
+        final RenderPassDescriptor descriptor = descriptorBuilder.build();
         try (RenderPass renderPass = encoder.createRenderPass(descriptor)) {
             renderPass.setPipeline(RenderSystem.getCompiledPipeline(
-                    PortalPassRenderTypes.depthClear()));
+                    PortalPassRenderTypes.depthClear(), RenderPassLayouts.COLOR_DEPTH.subpass(0)));
             renderPass.setUniform("Sampler0", targets.mask.getColorTextureView(), nearest);
             renderPass.setUniform("Sampler1", parentMask, nearest);
             renderPass.draw(3, 1, 0, 0);
@@ -652,13 +653,15 @@ final class PortalRenderPass {
         final var parentMask = parentMask(main, targets, layer);
         final GpuSampler nearest = RenderSystem.getSamplerCache()
                 .getClampToEdge(FilterMode.NEAREST);
+        final RenderPassDescriptor.Builder descriptorBuilder = RenderPassDescriptor.builder(
+                () -> "Crythst portal composite", RenderPassLayouts.COLOR_ONLY);
+        descriptorBuilder.withAttachment(main.getColorTextureView());
+        final RenderPassDescriptor descriptor = descriptorBuilder.build();
         try (RenderPass renderPass = RenderSystem.getDevice()
                 .createCommandEncoder()
-                .createRenderPass(() -> "Crythst portal composite",
-                        main.getColorTextureView(), Optional.empty(), null,
-                        OptionalDouble.empty())) {
+                .createRenderPass(descriptor)) {
             renderPass.setPipeline(RenderSystem.getCompiledPipeline(
-                    PortalPassRenderTypes.composite()));
+                    PortalPassRenderTypes.composite(), RenderPassLayouts.COLOR_ONLY.subpass(0)));
             renderPass.setUniform("Sampler0",
                     targets.snapshot.getColorTextureView(), nearest);
             renderPass.setUniform("Sampler1", targets.mask.getColorTextureView(), nearest);

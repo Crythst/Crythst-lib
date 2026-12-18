@@ -3,7 +3,7 @@ package io.mikaple.crythst.integration.minecraft.worldgen;
 import io.mikaple.crythst.api.worldgen.WorldGenContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.QuartPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
@@ -102,18 +102,16 @@ final class MinecraftWorldGenContext implements WorldGenContext {
 
         final int sectionIndex = chunk.getSectionIndex(y);
         final LevelChunkSection section = chunk.getSection(sectionIndex);
-        final int quartX = QuartPos.fromBlock(minBlockX + localX);
-        final int quartY = QuartPos.fromBlock(y);
-        final int quartZ = QuartPos.fromBlock(minBlockZ + localZ);
-        final int quartMinX = QuartPos.fromBlock(minBlockX);
-        final int quartMinY = QuartPos.fromSection(chunk.getSectionYFromSectionIndex(sectionIndex));
-        final int quartMinZ = QuartPos.fromBlock(minBlockZ);
+        final int blockX = minBlockX + localX;
+        final int blockZ = minBlockZ + localZ;
+        final int sectionMinY = SectionPos.sectionToBlockCoord(
+                chunk.getSectionYFromSectionIndex(sectionIndex));
 
-        section.fillBiomesFromNoise(
-                (x, cellY, z) -> x == quartX && cellY == quartY && z == quartZ
+        section.fillBiome(
+                (x, cellY, z) -> x == blockX && cellY == y && z == blockZ
                         ? biome
-                        : chunk.getNoiseBiome(x, cellY, z),
-                quartMinX, quartMinY, quartMinZ);
+                        : chunk.getBiome(x, cellY, z),
+                minBlockX, sectionMinY, minBlockZ);
     }
 
     @Override

@@ -13,7 +13,7 @@ import org.joml.Vector3f;
  * The exact world projection used by the main pass, including view bob, hurt
  * tilt and the portal/nausea spin.
  *
- * <p>26.3 builds this matrix inside {@code GameRenderer.renderLevel} as a
+ * <p>26.4.1 builds this matrix inside {@code GameRenderer.renderLevel} as a
  * local, just before {@code RenderSystem.setProjectionMatrix}. The portal
  * capture runs earlier during extraction, so it must reproduce the same
  * transform or the captured view stretches/offsets relative to the quad's

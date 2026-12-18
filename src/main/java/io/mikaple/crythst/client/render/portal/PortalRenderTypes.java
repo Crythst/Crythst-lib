@@ -5,7 +5,7 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import io.mikaple.crythst.Crythst;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.rendertype.CrythstRenderTypes;
@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>Both pipelines are <b>opaque</b> (depth write enabled, no blending). The
  * captured destination scene is already fully composited, and an opaque
- * surface avoids the 26.3 OIT pipeline set requirement for custom translucent
+ * surface avoids the 26.4.1 OIT pipeline set requirement for custom translucent
  * render types. The surface is drawn in the solid feature phase and depth-tests
  * correctly against terrain in front of the portal frame.</p>
  *
@@ -147,7 +147,7 @@ public final class PortalRenderTypes {
         final RenderPipeline pipeline = basePipeline(PORTAL_VIEW_PIPELINE, PORTAL_SHADER, PORTAL_VIEW_SHADER)
                 .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
                 .build();
-        final RenderSetup setup = RenderSetup.builder(pipeline)
+        final RenderSetup setup = RenderSetup.nonOitBuilder(pipeline)
                 .withTexture("Sampler0", textureId)
                 .setOutline(RenderSetup.OutlineProperty.NONE)
                 .createRenderSetup();
@@ -161,7 +161,7 @@ public final class PortalRenderTypes {
                 .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
                 .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
                 .build();
-        final RenderSetup setup = RenderSetup.builder(pipeline)
+        final RenderSetup setup = RenderSetup.nonOitBuilder(pipeline)
                 .withTexture("Sampler0", textureId)
                 .setOutline(RenderSetup.OutlineProperty.NONE)
                 .createRenderSetup();
@@ -170,7 +170,7 @@ public final class PortalRenderTypes {
     }
 
     private static RenderSetup setup(RenderPipeline pipeline) {
-        return RenderSetup.builder(pipeline)
+        return RenderSetup.nonOitBuilder(pipeline)
                 .setOutline(RenderSetup.OutlineProperty.NONE)
                 .createRenderSetup();
     }

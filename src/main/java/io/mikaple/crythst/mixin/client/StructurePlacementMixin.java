@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Prevents 26.3's client-side prediction from placing a real block when the
+ * Prevents 26.4.1's client-side prediction from placing a real block when the
  * player right-clicks a physics structure voxel.
  *
  * <p>{@link MultiPlayerGameMode#useItemOn} runs its predictive action before

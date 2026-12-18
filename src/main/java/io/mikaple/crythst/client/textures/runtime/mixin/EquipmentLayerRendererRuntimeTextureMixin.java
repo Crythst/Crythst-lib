@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * Optional 26.3 diamond-armor example hook.
+ * Optional 26.4.1 diamond-armor example hook.
  *
  * <p>Vanilla's nine-argument {@code EquipmentLayerRenderer.renderLayers} always
  * forwards to an eleven-argument overload with a {@code null} explicit texture,
@@ -41,7 +41,7 @@ public abstract class EquipmentLayerRendererRuntimeTextureMixin {
                     + "Lnet/minecraft/world/item/ItemStack;"
                     + "Lcom/mojang/blaze3d/vertex/PoseStack;"
                     + "Lnet/minecraft/client/renderer/SubmitNodeCollector;"
-                    + "II)V",
+                    + "II)I",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/renderer/entity/layers/EquipmentLayerRenderer;"
@@ -53,11 +53,11 @@ public abstract class EquipmentLayerRendererRuntimeTextureMixin {
                             + "Lnet/minecraft/world/item/ItemStack;"
                             + "Lcom/mojang/blaze3d/vertex/PoseStack;"
                             + "Lnet/minecraft/client/renderer/SubmitNodeCollector;"
-                            + "ILnet/minecraft/resources/Identifier;II)V"
+                            + "ILnet/minecraft/resources/Identifier;II)I"
             )
     )
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private static void crythst$useRuntimeArmorTexture(EquipmentLayerRenderer renderer,
+    private static int crythst$useRuntimeArmorTexture(EquipmentLayerRenderer renderer,
                                                        EquipmentClientInfo.LayerType layerType,
                                                        ResourceKey<EquipmentAsset> assetId,
                                                        Model<?> model,
@@ -72,7 +72,7 @@ public abstract class EquipmentLayerRendererRuntimeTextureMixin {
         final Identifier generated = RuntimeArmorTextures.textureFor(layerType, assetId);
         // The original call site passes null here; passing generated preserves
         // vanilla for every armor piece the example does not claim.
-        renderer.renderLayers(layerType, assetId, (Model) model, state, stack, poseStack,
+        return renderer.renderLayers(layerType, assetId, (Model) model, state, stack, poseStack,
                 collector, light, generated, outlineColor, order);
     }
 }

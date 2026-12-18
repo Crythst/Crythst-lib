@@ -244,7 +244,7 @@ public final class StructureExplosions {
                         null, source, ItemStack.EMPTY)) {
                     Block.popResource(level, hostPos, drop);
                 }
-                state.spawnAfterBreak(level, hostPos, ItemStack.EMPTY, dropExperience);
+                state.spawnAfterBreak(level, hostPos, ItemStack.EMPTY, dropExperience, source);
             }
             // TNT and similar blocks react to being destroyed by an explosion
             // (TNT spawns a primed host entity here, giving a chain reaction).

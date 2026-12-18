@@ -13,7 +13,7 @@ import io.mikaple.crythst.physics.material.PhysicsMaterial;
 import io.mikaple.crythst.physics.structure.PhysicsStructure;
 import io.mikaple.crythst.physics.structure.StructureRenderState;
 import io.mikaple.crythst.physics.voxel.VoxelBox;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.Minecraft;
@@ -60,7 +60,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * the server thread. Nothing in this class reads a server level, voxel volume or
  * native body from the render thread.</p>
  *
- * <p>In 26.3 the per-block path is:
+ * <p>In 26.4.1 the per-block path is:
  * {@code ModelManager#getBlockStateModelSet()} to resolve a
  * {@link BlockStateModel}, {@link BlockStateModel#collectParts(RandomSource,
  * List)} to obtain immutable model parts, and
@@ -152,7 +152,7 @@ public final class RealStructureBlockRenderer {
      * Collects this frame's structure geometry. Invoked from
      * {@code LevelRenderEvents.BEFORE_GIZMOS}.
      */
-    public static void render(LevelRenderContext context) {
+    public static void render(LevelSubmitContext context) {
         if (!enabled || Minecraft.getInstance().level == null
                 || !CrythstFabric.config().enabled) {
             return;

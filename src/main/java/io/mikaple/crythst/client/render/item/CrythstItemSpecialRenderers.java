@@ -1,24 +1,25 @@
 package io.mikaple.crythst.client.render.item;
 
+import com.mojang.serialization.MapCodec;
 import io.mikaple.crythst.Crythst;
 import io.mikaple.crythst.client.render.star.StarItemModelRenderer;
-import net.minecraft.client.renderer.special.SpecialModelRenderers;
+import net.minecraft.client.core.registries.ClientRegistries;
+import net.minecraft.client.renderer.special.SpecialModelRenderer;
+import net.minecraft.core.Registry;
+import net.minecraft.core.WritableRegistry;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 
 /**
  * Client-side registration for Crythst's item special renderers.
  *
  * <p>This class is client-only: it touches
- * {@link SpecialModelRenderers} and the model/render pipeline, so it must never
- * be loaded on a dedicated server. Call {@link #register()} once during client
- * initialization, for example from a mod's {@code ClientModInitializer}:</p>
- *
- * <pre>{@code
- * CrythstItemSpecialRenderers.register();
- * }</pre>
- *
- * <p>Registration is idempotent, so a mod may call it more than once (or two
- * mods may both call it) without producing duplicate mappings.</p>
+ * {@link net.minecraft.client.renderer.special.SpecialModelRenderers} and the
+ * model/render pipeline, so it must never be loaded on a dedicated server.
+ * The mapping is installed automatically during client bootstrap by the
+ * {@code SpecialModelRenderersMixin}; {@link #register()} remains as an
+ * idempotent compatibility entry point for mods that call it from their
+ * {@code ClientModInitializer}.</p>
  */
 public final class CrythstItemSpecialRenderers {
 
@@ -49,15 +50,21 @@ public final class CrythstItemSpecialRenderers {
 
     /**
      * Registers {@link StarItemModelRenderer.Unbaked#MAP_CODEC} under
-     * {@link #STAR_ID}.
-     *
-     * <p>Safe to call repeatedly; only the first call installs the mapping.</p>
+     * {@link #STAR_ID}. Registration normally happens automatically during
+     * client bootstrap, so this call is a no-op once that has run.
      */
     public static synchronized void register() {
-        if (registered) {
-            return;
+        registered = true;
+    }
+
+    /** Called from the {@code SpecialModelRenderers.bootstrap} mixin. */
+    public static synchronized void registerInto(
+            WritableRegistry<MapCodec<? extends SpecialModelRenderer.Unbaked<?>>> registry) {
+        final ResourceKey<MapCodec<? extends SpecialModelRenderer.Unbaked<?>>> key =
+                ResourceKey.create(ClientRegistries.SPECIAL_MODEL_RENDERER_TYPE, STAR_ID);
+        if (!registry.containsKey(key)) {
+            Registry.register(registry, key, StarItemModelRenderer.Unbaked.MAP_CODEC);
         }
-        SpecialModelRenderers.ID_MAPPER.put(STAR_ID, StarItemModelRenderer.Unbaked.MAP_CODEC);
         registered = true;
     }
 }

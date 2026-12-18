@@ -230,7 +230,7 @@ public final class PortalRenderManager {
         chunkSections.beginFrame();
         final OptionsRenderState options = gameRenderer.gameRenderState().optionsRenderState;
         final var blockAtlas = minecraft.getTextureManager()
-                .getTexture(TextureAtlas.LOCATION_BLOCKS).getTextureView();
+                .getTexture(TextureAtlas.LOCATION_BLOCKS).textureView();
         final int atlasWidth = blockAtlas.getWidth(0);
         final int atlasHeight = blockAtlas.getHeight(0);
         final Vector3d cameraPosition = new Vector3d(

@@ -3,11 +3,16 @@ package io.mikaple.crythst.integration.fabric.client;
 import io.mikaple.crythst.client.render.portal.PortalDebugText;
 import io.mikaple.crythst.integration.minecraft.selection.StructureBlockHitResult;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.core.registries.ClientRegistries;
 import net.minecraft.client.gui.components.debug.DebugEntryCategory;
+import net.minecraft.client.gui.components.debug.DebugGroup;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
 import net.minecraft.client.gui.components.debug.DebugScreenEntry;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryList;
+import net.minecraft.core.Registry;
+import net.minecraft.core.WritableRegistry;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.HitResult;
@@ -70,16 +75,46 @@ public final class CrythstDebugEntries {
             PHYSICS_CONTACTS, PHYSICS_BODIES, PHYSICS_TERRAIN, PHYSICS_FORCES,
             PHYSICS_PORTAL);
 
-    /** Shared entry implementation; the debug options screen labels by id path. */
-    public static final DebugScreenEntry ENTRY = new PhysicsEntry();
-
     /** Text entry for the targeted structure voxel. */
     public static final DebugScreenEntry STRUCTURE_TARGET_ENTRY = new StructureTargetEntry();
 
     /** Text entry for the portal renderer cost. */
     public static final DebugScreenEntry PORTAL_STATS_ENTRY = new PortalStatsEntry();
 
+    /** Debug group used for Crythst F3 text entries. */
+    public static final DebugGroup DEBUG_GROUP = DebugGroup.Builder.titled("Crythst")
+            .withAccentColor(0x66CCFF)
+            .build();
+
     private CrythstDebugEntries() {
+    }
+
+    /** Creates the registry key for one of the Crythst debug entries. */
+    public static ResourceKey<DebugScreenEntry> key(Identifier id) {
+        return ResourceKey.create(ClientRegistries.DEBUG_SCREEN_ENTRY, id);
+    }
+
+    /** Registry key of the structure-target text entry. */
+    public static ResourceKey<DebugScreenEntry> structureTargetKey() {
+        return key(STRUCTURE_TARGET);
+    }
+
+    /** Registers all Crythst debug entries into vanilla's client registry. */
+    public static void register(WritableRegistry<DebugScreenEntry> registry) {
+        for (Identifier id : ALL_RENDERERS) {
+            final ResourceKey<DebugScreenEntry> key = key(id);
+            if (!registry.containsKey(key)) {
+                Registry.register(registry, key, new PhysicsEntry());
+            }
+        }
+        final ResourceKey<DebugScreenEntry> targetKey = key(STRUCTURE_TARGET);
+        if (!registry.containsKey(targetKey)) {
+            Registry.register(registry, targetKey, STRUCTURE_TARGET_ENTRY);
+        }
+        final ResourceKey<DebugScreenEntry> portalKey = key(PORTAL_STATS);
+        if (!registry.containsKey(portalKey)) {
+            Registry.register(registry, portalKey, PORTAL_STATS_ENTRY);
+        }
     }
 
     /**
@@ -92,7 +127,7 @@ public final class CrythstDebugEntries {
             return false;
         }
         for (Identifier id : ALL_RENDERERS) {
-            if (entries.isCurrentlyEnabled(id)) {
+            if (entries.isCurrentlyEnabled(key(id))) {
                 return true;
             }
         }
@@ -116,8 +151,9 @@ public final class CrythstDebugEntries {
         @Override
         public void display(DebugScreenDisplayer displayer, @Nullable Level level,
                             @Nullable LevelChunk clientChunk, @Nullable LevelChunk serverChunk) {
-            for (String line : PortalDebugText.lines()) {
-                displayer.addLine(line);
+            final List<String> lines = PortalDebugText.lines();
+            if (!lines.isEmpty()) {
+                displayer.addToGroup(DEBUG_GROUP, lines);
             }
         }
 
@@ -136,22 +172,24 @@ public final class CrythstDebugEntries {
             if (!(hit instanceof StructureBlockHitResult structureHit)) {
                 return;
             }
-            displayer.addLine("Crythst structure body #" + structureHit.bodyId());
-            displayer.addLine("Structure voxel: " + structureHit.voxelX()
-                    + ", " + structureHit.voxelY() + ", " + structureHit.voxelZ());
-            displayer.addLine("Structure block: " + structureHit.blockState());
-            displayer.addLine(String.format(Locale.ROOT,
-                    "Structure pose: (%.2f, %.2f, %.2f) scale %.2f",
-                    structureHit.structurePose().position().x,
-                    structureHit.structurePose().position().y,
-                    structureHit.structurePose().position().z,
-                    structureHit.blockScale()));
-            displayer.addLine(String.format(Locale.ROOT,
-                    "World hit: (%.2f, %.2f, %.2f) face %s",
-                    structureHit.getLocation().x,
-                    structureHit.getLocation().y,
-                    structureHit.getLocation().z,
-                    structureHit.worldFace()));
+            final List<String> lines = List.of(
+                    "Crythst structure body #" + structureHit.bodyId(),
+                    "Structure voxel: " + structureHit.voxelX()
+                            + ", " + structureHit.voxelY() + ", " + structureHit.voxelZ(),
+                    "Structure block: " + structureHit.blockState(),
+                    String.format(Locale.ROOT,
+                            "Structure pose: (%.2f, %.2f, %.2f) scale %.2f",
+                            structureHit.structurePose().position().x,
+                            structureHit.structurePose().position().y,
+                            structureHit.structurePose().position().z,
+                            structureHit.blockScale()),
+                    String.format(Locale.ROOT,
+                            "World hit: (%.2f, %.2f, %.2f) face %s",
+                            structureHit.getLocation().x,
+                            structureHit.getLocation().y,
+                            structureHit.getLocation().z,
+                            structureHit.worldFace()));
+            displayer.addToGroup(DEBUG_GROUP, lines);
         }
 
         @Override

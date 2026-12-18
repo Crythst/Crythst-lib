@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>Left clicks are intercepted by {@link ClientPreAttackCallback}. Right
  * clicks are intercepted by {@code StructurePlacementMixin} at the head of
- * {@code MultiPlayerGameMode.useItemOn}, before 26.3's client prediction can
+ * {@code MultiPlayerGameMode.useItemOn}, before 26.4.1's client prediction can
  * run {@code BlockItem.place}; see {@link #requestStructureUse}. A real
  * block target is left to vanilla and the server-side
  * {@code UseBlockCallback}.</p>
@@ -249,7 +249,7 @@ public final class ClientStructureInteraction {
     }
 
     /**
-     * Intercepts a vanilla use-on-block before 26.3's client prediction runs.
+     * Intercepts a vanilla use-on-block before 26.4.1's client prediction runs.
      *
      * <p>{@code MultiPlayerGameMode.useItemOn} evaluates a predictive action
      * (including {@code BlockItem.place}) on the client before it sends

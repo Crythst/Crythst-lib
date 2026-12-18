@@ -74,7 +74,7 @@ public final class StructureOutlineRenderer {
 
             if (state.highContrast()) {
                 submitter.crythst$submitHitOutline(poseStack, submitNodeCollector,
-                        RenderTypes.secondaryBlockOutline(), state,
+                        RenderTypes.lines(), state,
                         HIGH_CONTRAST_COLOR, HIGH_CONTRAST_WIDTH, state.isTranslucent());
             }
 

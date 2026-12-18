@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * Bypasses the server-wide {@code PathTypeCache} for structure-aware regions.
  *
- * <p>In 26.3 {@code PathfindingContext} caches node classifications in
+ * <p>In 26.4.1 {@code PathfindingContext} caches node classifications in
  * {@code ServerLevel#getPathTypeCache()}, keyed only by block position. That
  * cache is populated by earlier pathfinding queries that saw host air. Even
  * after a structure enters the area, the cached {@code OPEN} would win and the

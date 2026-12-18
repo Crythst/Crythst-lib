@@ -1,8 +1,9 @@
 package io.mikaple.crythst.integration.minecraft.world;
 
+import net.minecraft.server.permissions.PermissionCheck;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -17,16 +18,18 @@ import io.mikaple.crythst.api.world.WorldEditBackends;
 import io.mikaple.crythst.api.world.WorldEditOptions;
 import io.mikaple.crythst.api.world.WorldEditResult;
 import io.mikaple.crythst.api.world.WorldRegion;
+import io.mikaple.crythst.integration.minecraft.CommandSuggestions;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.commands.arguments.blocks.BlockStateArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.coordinates.ColumnPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.server.level.ColumnPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
@@ -62,14 +65,14 @@ public final class WorldCommand {
                                 Commands.CommandSelection selection) {
         final var primary = dispatcher.register(buildRoot(buildContext));
         dispatcher.register(Commands.literal("world")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                 .redirect(primary));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> buildRoot(
             CommandBuildContext buildContext) {
         return Commands.literal("crythstworld")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                 .then(regionNode())
                 .then(editNode(buildContext))
                 .then(Commands.literal("backend").executes(WorldCommand::backend))
@@ -86,13 +89,13 @@ public final class WorldCommand {
                                                 .executes(WorldCommand::createRegionFromColumns)))))
                 .then(Commands.literal("create-exact")
                         .then(regionName("name")
-                                .then(Commands.argument("west", IntegerArgumentType.integer())
-                                        .then(Commands.argument("north", IntegerArgumentType.integer())
-                                                .then(Commands.argument("east", IntegerArgumentType.integer())
-                                                        .then(Commands.argument("south", IntegerArgumentType.integer())
-                                                                .then(Commands.argument("minY", IntegerArgumentType.integer())
+                                .then(Commands.argument("west", IntegerArgument.integer())
+                                        .then(Commands.argument("north", IntegerArgument.integer())
+                                                .then(Commands.argument("east", IntegerArgument.integer())
+                                                        .then(Commands.argument("south", IntegerArgument.integer())
+                                                                .then(Commands.argument("minY", IntegerArgument.integer())
                                                                         .then(Commands.argument("maxY",
-                                                                                        IntegerArgumentType.integer())
+                                                                                        IntegerArgument.integer())
                                                                                 .executes(WorldCommand::createRegion)))))))))
                 .then(Commands.literal("list").executes(WorldCommand::listRegions))
                 .then(Commands.literal("remove")
@@ -101,8 +104,8 @@ public final class WorldCommand {
                         .then(regionName("name").executes(WorldCommand::regionInfo)))
                 .then(Commands.literal("setattr")
                         .then(regionName("name")
-                                .then(Commands.argument("key", StringArgumentType.word())
-                                        .then(Commands.argument("value", StringArgumentType.string())
+                                .then(Commands.argument("key", StringArgument.word())
+                                        .then(Commands.argument("value", StringArgument.string())
                                                 .executes(WorldCommand::setAttribute)))))
                 .then(Commands.literal("enable")
                         .then(regionName("name").executes(ctx -> setEnabled(ctx, true))))
@@ -114,7 +117,7 @@ public final class WorldCommand {
             CommandBuildContext buildContext) {
         return Commands.literal("set")
                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
-                        .then(Commands.argument("block", BlockStateArgument.block(buildContext))
+                        .then(Commands.argument("block", BlockStateArgument.block())
                                 .executes(ctx -> setBlock(ctx, WorldEditOptions.defaults()))
                                 .then(flagsArgument()
                                         .executes(ctx -> setBlock(ctx, parseOptions(ctx, "flags"))))))
@@ -122,13 +125,14 @@ public final class WorldCommand {
                         .then(Commands.argument("from", BlockPosArgument.blockPos())
                                 .then(Commands.argument("to", BlockPosArgument.blockPos())
                                         .then(Commands.argument("block",
-                                                        BlockStateArgument.block(buildContext))
+                                                        BlockStateArgument.block())
                                                 .executes(WorldCommand::fillDefault)
                                                 .then(Commands.argument("mode_or_flags",
-                                                                StringArgumentType.word())
-                                                        .suggests((context, builder) ->
-                                                                SharedSuggestionProvider.suggest(
-                                                                        fillOrFlagSuggestions(), builder))
+                                                                StringArgument.word())
+                                                        .suggests(CommandSuggestions.serverOnly(
+                                                                (server, source, builder) ->
+                                                                        SuggestionContext.suggest(
+                                                                                fillOrFlagSuggestions(), builder)))
                                                         .executes(WorldCommand::fillOneToken)
                                                         .then(flagsArgument()
                                                                 .executes(WorldCommand::fillTwoTokens)))))))
@@ -155,22 +159,27 @@ public final class WorldCommand {
         return Commands.literal("saves")
                 .then(Commands.literal("list").executes(WorldCommand::listSaves))
                 .then(Commands.literal("delete")
-                        .then(Commands.argument("name", StringArgumentType.word())
+                        .then(Commands.argument("name", StringArgument.word())
                                 .executes(ctx -> deleteSave(ctx, false))
                                 .then(Commands.literal("confirm")
                                         .executes(ctx -> deleteSave(ctx, true)))));
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, String> regionName(String name) {
-        return Commands.argument(name, StringArgumentType.word())
-                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
-                        WorldRuntime.get(context.getSource().getLevel()).store().names(), builder));
+        return Commands.argument(name, StringArgument.word())
+                .suggests(CommandSuggestions.serverOnly((server, source, builder) ->
+                        SuggestionContext.suggest(
+                                source.level() instanceof ServerLevel level
+                                        ? WorldRuntime.get(level).store().names()
+                                        : List.of(),
+                                builder)));
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, String> flagsArgument() {
-        return Commands.argument("flags", StringArgumentType.word())
-                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
-                        List.of("silent", "no-updates", "all-updates"), builder));
+        return Commands.argument("flags", StringArgument.word())
+                .suggests(CommandSuggestions.serverOnly((server, source, builder) ->
+                        SuggestionContext.suggest(
+                                List.of("silent", "no-updates", "all-updates"), builder)));
     }
 
     private static List<String> fillOrFlagSuggestions() {
@@ -180,7 +189,7 @@ public final class WorldCommand {
 
     private static WorldEditOptions parseOptions(CommandContext<CommandSourceStack> context,
                                                   String argument) throws CommandSyntaxException {
-        return parseOptionsToken(StringArgumentType.getString(context, argument));
+        return parseOptionsToken(StringArgument.getString(context, argument));
     }
 
     private static WorldEditOptions parseOptionsToken(String token) throws CommandSyntaxException {
@@ -226,12 +235,12 @@ public final class WorldCommand {
         final ServerLevel level = source.getLevel();
         try {
             final RegionBounds bounds = new RegionBounds(
-                    IntegerArgumentType.getInteger(context, "west"),
-                    IntegerArgumentType.getInteger(context, "north"),
-                    IntegerArgumentType.getInteger(context, "east"),
-                    IntegerArgumentType.getInteger(context, "south"),
-                    IntegerArgumentType.getInteger(context, "minY"),
-                    IntegerArgumentType.getInteger(context, "maxY"));
+                    IntegerArgument.getInteger(context, "west"),
+                    IntegerArgument.getInteger(context, "north"),
+                    IntegerArgument.getInteger(context, "east"),
+                    IntegerArgument.getInteger(context, "south"),
+                    IntegerArgument.getInteger(context, "minY"),
+                    IntegerArgument.getInteger(context, "maxY"));
             final WorldRegion region = WorldRuntime.get(level).create(
                     new WorldRegion(name(context, "name"), level.dimension(), bounds,
                             true, RegionAttributes.EMPTY, RegionTickSettings.DEFAULT));
@@ -327,8 +336,8 @@ public final class WorldCommand {
             source.sendFailure(Component.literal("Unknown region: " + name));
             return 0;
         }
-        final String key = StringArgumentType.getString(context, "key");
-        final String value = StringArgumentType.getString(context, "value");
+        final String key = StringArgument.getString(context, "key");
+        final String value = StringArgument.getString(context, "value");
         runtime.setAttributes(name, region.attributes().with(key, value));
         source.sendSuccess(() -> Component.literal(
                 "Set " + name + "." + key + "=" + value), true);
@@ -370,7 +379,7 @@ public final class WorldCommand {
 
     private static int fillOneToken(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
-        final String token = StringArgumentType.getString(context, "mode_or_flags");
+        final String token = StringArgument.getString(context, "mode_or_flags");
         final FillMode mode = tryParseMode(token);
         if (mode != null) {
             return fill(context, mode, WorldEditOptions.defaults());
@@ -381,7 +390,7 @@ public final class WorldCommand {
     private static int fillTwoTokens(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         final FillMode mode = parseModeToken(
-                StringArgumentType.getString(context, "mode_or_flags"));
+                StringArgument.getString(context, "mode_or_flags"));
         return fill(context, mode, parseOptions(context, "flags"));
     }
 
@@ -504,7 +513,7 @@ public final class WorldCommand {
     }
 
     private static String name(CommandContext<CommandSourceStack> context, String argument) {
-        return StringArgumentType.getString(context, argument);
+        return StringArgument.getString(context, argument);
     }
 
     private static FillMode tryParseMode(String token) {

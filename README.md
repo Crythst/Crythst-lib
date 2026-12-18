@@ -1,13 +1,13 @@
 # Crythst
 
-**Crythst** 是一个独立的、MIT 许可的 **大型模块化 Fabric 库**，面向 **Minecraft / Fabric 26.3**。
+**Crythst** 是一个独立的、MIT 许可的 **大型模块化 Fabric 库**，面向 **Minecraft / Fabric 26.4.1**。
 它不是内容模组，也不是单一的物理引擎：物理、体素结构、世界碰撞、任意方向重力与玩家 OBB 校正、实体交互、真实方块渲染、特殊模型/着色器、纹理生成、持久化、多人同步和传送门都以可组合的子系统提供。
 
 - 模组 ID：`crythst`
 - Java 包名：`io.mikaple.crythst`
 - 当前版本：`0.1.0`
 - 物理后端：**libbulletjme 23.2.0**（JNI / Bullet Physics）
-- 运行环境：Java 25、Fabric Loader 0.19.5+、Fabric API 0.161.0+26.3
+- 运行环境：Java 25、Fabric Loader 0.20.1+、Fabric API 0.169.5+26.4.1
 - 平台：Windows / macOS / Linux（x86_64、arm64）+ Android（FCL、PojavLauncher 等）
 
 > 功能模组可以把 Crythst 作为底层依赖，只取需要的模块；也可以同时使用物理结构、渲染、交互和同步，构建“会移动/会倒塌/可交互的方块世界”。
@@ -149,7 +149,7 @@ Crythst 位于 **Sable → sable-port → Crythst** 的生态下游，但它不�
 
 | 能力 | 说明 | 主要入口 |
 | --- | --- | --- |
-| 真实结构渲染 | 26.3 方块模型 + 按 16³ section/渲染层批量缓存 | `BatchedStructureRenderer` |
+| 真实结构渲染 | 26.4.1 方块模型 + 按 16³ section/渲染层批量缓存 | `BatchedStructureRenderer` |
 | 调试渲染 | F3+F6 分层条目：合并碰撞盒、OBB/AABB、质心/坐标轴、接触点/重力、loose bodies；默认全部关闭 | `CrythstDebugEntries`, `CrythstPhysicsDebugRenderer` |
 | 方块特殊渲染 | 不走 `BlockEntityRenderer#submit`，在 level 渲染事件提交 | `SpecialBlockRenderManager` |
 | 物品 special model | star 着色器、专用 RenderType、灰度/纯黑掩码 | `StarItemModelRenderer` |
@@ -555,9 +555,9 @@ PhysicsStructure structure = physics.createStructure(
 
 构建产物：
 
-- `build/libs/crythst-26.3-0.1.0.jar`：包含模组类、`fabric.mod.json`、许可证文件和全部平台原生库；
-- `build/libs/crythst-26.3-0.1.0-dev.jar`：开发 jar，额外包含 `crythst/dev-modules.txt`，让 `world_runtime` 在生产启动器中默认启用；
-- `build/libs/crythst-26.3-0.1.0-sources.jar`：源码 jar（不包含原生库）。
+- `build/libs/crythst-26.4.1-0.1.0.jar`：包含模组类、`fabric.mod.json`、许可证文件和全部平台原生库；
+- `build/libs/crythst-26.4.1-0.1.0-dev.jar`：开发 jar，额外包含 `crythst/dev-modules.txt`，让 `world_runtime` 在生产启动器中默认启用；
+- `build/libs/crythst-26.4.1-0.1.0-sources.jar`：源码 jar（不包含原生库）。
 
 运行时也可以显式指定模块：`-Dcrythst.modules=world_runtime,permission`。Fabric 开发环境仍会自动启用全部可选模块。
 

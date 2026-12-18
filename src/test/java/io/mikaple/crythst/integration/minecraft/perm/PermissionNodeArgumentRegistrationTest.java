@@ -3,23 +3,21 @@ package io.mikaple.crythst.integration.minecraft.perm;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.tree.ArgumentCommandNode;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.RootCommandNode;
 import io.netty.buffer.Unpooled;
 import net.minecraft.SharedConstants;
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.ScoreHolderArgument;
-import net.minecraft.commands.synchronization.ArgumentTypeInfos;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.commands.arguments.SerializableArgument;
+import net.minecraft.commands.suggestions.CustomSuggestion;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundCommandsPacket;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
-import net.minecraft.world.flag.FeatureFlags;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -35,10 +33,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Regression coverage for command-tree serialization.
  *
- * <p>Vanilla clients only know the argument types registered by
- * {@link ArgumentTypeInfos}. A custom wildcard argument therefore makes the
- * {@code /perm} tree impossible for a vanilla client to deserialize. This test
- * walks the real tree and fails if any argument is not a vanilla type.</p>
+ * <p>Vanilla clients only know the argument and suggestion types registered by
+ * {@link BuiltInRegistries#COMMAND_ARGUMENT_TYPE} and
+ * {@link BuiltInRegistries#COMMAND_SUGGESTION_TYPE}. A custom wildcard argument
+ * therefore makes the {@code /perm} tree impossible for a vanilla client to
+ * deserialize. This test walks the real tree, checks every argument unwraps to
+ * a serializable vanilla declaration, and round-trips the tree through the
+ * real command packet codec.</p>
  */
 class PermissionNodeArgumentRegistrationTest {
     @BeforeAll
@@ -63,22 +64,30 @@ class PermissionNodeArgumentRegistrationTest {
             pending.addAll(node.getChildren());
         }
 
-        assertTrue(types.stream().anyMatch(type -> type instanceof ScoreHolderArgument),
-                "the /perm tree should use the vanilla score-holder token argument");
+        boolean sawScoreHolder = false;
         for (ArgumentType<?> type : types) {
             assertTrue(isVanilla(type.getClass()),
                     () -> "custom command argument type would break vanilla clients: "
                             + type.getClass().getName());
-            assertDoesNotThrow(() -> ArgumentTypeInfos.byClass(type),
-                    () -> "unregistered command argument type: " + type.getClass().getName());
+            final SerializableArgument<?> argument = assertDoesNotThrow(
+                    () -> SerializableArgument.unwrapOrThrow(type),
+                    () -> "unserializable command argument type: " + type.getClass().getName());
+            if (argument instanceof ScoreHolderArgument) {
+                sawScoreHolder = true;
+            }
         }
+        assertTrue(sawScoreHolder,
+                "the /perm tree should use the vanilla score-holder token argument");
     }
 
     @Test
-    void commandArgumentRegistryHasNoCrythstEntries() {
+    void commandArgumentAndSuggestionRegistriesHaveNoCrythstEntries() {
         assertTrue(BuiltInRegistries.COMMAND_ARGUMENT_TYPE.keySet().stream()
                         .noneMatch(id -> id.getNamespace().equals("crythst")),
                 "vanilla clients cannot deserialize custom command argument types");
+        assertTrue(BuiltInRegistries.COMMAND_SUGGESTION_TYPE.keySet().stream()
+                        .noneMatch(id -> id.getNamespace().equals("crythst")),
+                "vanilla clients cannot deserialize custom suggestion types");
     }
 
     @Test
@@ -93,11 +102,8 @@ class PermissionNodeArgumentRegistrationTest {
         final ClientboundCommandsPacket decoded =
                 ClientboundCommandsPacket.STREAM_CODEC.decode(buffer);
 
-        final CommandBuildContext buildContext = CommandBuildContext.simple(
-                RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY),
-                FeatureFlags.VANILLA_SET);
         final RootCommandNode<CommandSourceStack> root =
-                decoded.getRoot(buildContext, new TestNodeBuilder());
+                decoded.getRoot(new TestNodeBuilder());
 
         assertNotNull(root.getChild("perm"), "vanilla command-tree round trip lost /perm");
     }
@@ -105,17 +111,12 @@ class PermissionNodeArgumentRegistrationTest {
     private static final class TestNodeInspector
             implements ClientboundCommandsPacket.NodeInspector<CommandSourceStack> {
         @Override
-        public Identifier suggestionId(ArgumentCommandNode<CommandSourceStack, ?> node) {
-            return null;
-        }
-
-        @Override
-        public boolean isExecutable(CommandNode<CommandSourceStack> node) {
+        public boolean isExecutable(CommandNode<? extends CommandSourceStack> node) {
             return node.getCommand() != null;
         }
 
         @Override
-        public boolean isRestricted(CommandNode<CommandSourceStack> node) {
+        public boolean isRestricted(CommandNode<? extends CommandSourceStack> node) {
             return false;
         }
     }
@@ -129,8 +130,13 @@ class PermissionNodeArgumentRegistrationTest {
 
         @Override
         public ArgumentBuilder<CommandSourceStack, ?> createArgument(
-                String name, ArgumentType<?> type, Identifier suggestionId) {
-            return Commands.argument(name, type);
+                String name, ArgumentType<?> type, CustomSuggestion suggestion) {
+            final RequiredArgumentBuilder<CommandSourceStack, ?> builder =
+                    Commands.argument(name, type);
+            if (suggestion != null) {
+                builder.suggests(suggestion.toBrigadier());
+            }
+            return builder;
         }
 
         @Override

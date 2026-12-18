@@ -293,7 +293,7 @@ public final class PortalCrossingController {
         final float[] rotation = {view.yaw(), view.pitch()};
         final float[] previousRotation = PortalTransform.yawPitch(transform.transformDirection(
                 PortalTransform.viewDirection(player.yRotO,
-                        Mth.clamp(player.xRotO + (float) view.pitchOffset(), -90.0f, 90.0f))));
+                        Math.clamp(player.xRotO + (float) view.pitchOffset(), -90.0f, 90.0f))));
         final Vector3d previousFeet = PortalTeleportMath.previousFeetAfterCrossing(
                 transform, feet, new Vector3d(current).sub(previous));
 

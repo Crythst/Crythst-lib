@@ -1,9 +1,10 @@
 package io.mikaple.crythst.mixin.client;
 
 import io.mikaple.crythst.integration.fabric.client.CrythstDebugEntries;
+import net.minecraft.client.gui.components.debug.DebugScreenEntry;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryList;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -23,12 +24,13 @@ import java.util.Map;
 @Mixin(DebugScreenEntryList.class)
 public abstract class DebugScreenEntryListMixin {
     @Shadow
-    private Map<Identifier, DebugScreenEntryStatus> allStatuses;
+    private Map<ResourceKey<DebugScreenEntry>, DebugScreenEntryStatus> allStatuses;
 
     @Inject(method = "getStatus", at = @At("HEAD"), cancellable = true)
-    private void crythst$defaultStructureTargetStatus(Identifier id,
-                                                      CallbackInfoReturnable<DebugScreenEntryStatus> cir) {
-        if (CrythstDebugEntries.STRUCTURE_TARGET.equals(id)
+    private void crythst$defaultStructureTargetStatus(
+            ResourceKey<DebugScreenEntry> id,
+            CallbackInfoReturnable<DebugScreenEntryStatus> cir) {
+        if (CrythstDebugEntries.structureTargetKey().equals(id)
                 && !this.allStatuses.containsKey(id)) {
             cir.setReturnValue(DebugScreenEntryStatus.IN_OVERLAY);
         }

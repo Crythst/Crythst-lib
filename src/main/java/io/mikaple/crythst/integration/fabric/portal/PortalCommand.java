@@ -1,9 +1,10 @@
 package io.mikaple.crythst.integration.fabric.portal;
 
+import net.minecraft.server.permissions.PermissionCheck;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.LongArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.DoubleArgument;
+import net.minecraft.commands.arguments.LongArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.context.CommandContext;
 import io.mikaple.crythst.physics.portal.Portal;
 import io.mikaple.crythst.physics.portal.PortalAnchor;
@@ -14,6 +15,7 @@ import io.mikaple.crythst.physics.structure.PhysicsStructure;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.commands.Commands.CommandSelection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -49,42 +51,42 @@ public final class PortalCommand {
                                 CommandBuildContext buildContext,
                                 CommandSelection selection) {
         dispatcher.register(Commands.literal("crythst")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                 .then(Commands.literal("portal")
-                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                         .then(Commands.literal("create")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                                .then(Commands.argument("name", StringArgument.word())
                                         .executes(context -> create(context,
                                                 DEFAULT_WIDTH, DEFAULT_HEIGHT))
                                         .then(Commands.argument("width",
-                                                        DoubleArgumentType.doubleArg(MIN_SIZE, MAX_SIZE))
+                                                        DoubleArgument.doubleArg(MIN_SIZE, MAX_SIZE))
                                                 .executes(context -> create(context,
-                                                        DoubleArgumentType.getDouble(context, "width"),
+                                                        DoubleArgument.getDouble(context, "width"),
                                                         DEFAULT_HEIGHT))
                                                 .then(Commands.argument("height",
-                                                                DoubleArgumentType.doubleArg(MIN_SIZE, MAX_SIZE))
+                                                                DoubleArgument.doubleArg(MIN_SIZE, MAX_SIZE))
                                                         .executes(context -> create(context,
-                                                                DoubleArgumentType.getDouble(context, "width"),
-                                                                DoubleArgumentType.getDouble(context, "height")))))))
+                                                                DoubleArgument.getDouble(context, "width"),
+                                                                DoubleArgument.getDouble(context, "height")))))))
                         .then(Commands.literal("link")
-                                .then(Commands.argument("first", StringArgumentType.word())
-                                        .then(Commands.argument("second", StringArgumentType.word())
+                                .then(Commands.argument("first", StringArgument.word())
+                                        .then(Commands.argument("second", StringArgument.word())
                                                 .executes(PortalCommand::link))))
                         .then(Commands.literal("remove")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                                .then(Commands.argument("name", StringArgument.word())
                                         .executes(PortalCommand::remove)))
                         .then(Commands.literal("move")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                                .then(Commands.argument("name", StringArgument.word())
                                         .executes(PortalCommand::move)))
                         .then(Commands.literal("attach")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                                .then(Commands.argument("name", StringArgument.word())
                                         .executes(context -> attach(context, 0L))
                                         .then(Commands.argument("bodyId",
-                                                        LongArgumentType.longArg(1L))
+                                                        LongArgument.longArg(1L))
                                                 .executes(context -> attach(context,
-                                                        LongArgumentType.getLong(context, "bodyId"))))))
+                                                        LongArgument.getLong(context, "bodyId"))))))
                         .then(Commands.literal("detach")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                                .then(Commands.argument("name", StringArgument.word())
                                         .executes(PortalCommand::detach)))
                         .then(Commands.literal("list")
                                 .executes(PortalCommand::list))));
@@ -92,7 +94,7 @@ public final class PortalCommand {
 
     private static int create(CommandContext<CommandSourceStack> context, double width, double height) {
         final CommandSourceStack source = context.getSource();
-        final String name = StringArgumentType.getString(context, "name");
+        final String name = StringArgument.getString(context, "name");
         if (PortalManager.findByName(name) != null) {
             source.sendFailure(Component.literal("Crythst: portal '" + name + "' already exists"));
             return 0;
@@ -122,8 +124,8 @@ public final class PortalCommand {
 
     private static int link(CommandContext<CommandSourceStack> context) {
         final CommandSourceStack source = context.getSource();
-        final String first = StringArgumentType.getString(context, "first");
-        final String second = StringArgumentType.getString(context, "second");
+        final String first = StringArgument.getString(context, "first");
+        final String second = StringArgument.getString(context, "second");
 
         final Portal a = PortalManager.findByName(first);
         final Portal b = PortalManager.findByName(second);
@@ -157,7 +159,7 @@ public final class PortalCommand {
 
     private static int move(CommandContext<CommandSourceStack> context) {
         final CommandSourceStack source = context.getSource();
-        final String name = StringArgumentType.getString(context, "name");
+        final String name = StringArgument.getString(context, "name");
         final Portal existing = PortalManager.findByName(name);
         if (existing == null) {
             source.sendFailure(Component.literal("Crythst: unknown portal '" + name + "'"));
@@ -183,7 +185,7 @@ public final class PortalCommand {
 
     private static int attach(CommandContext<CommandSourceStack> context, long bodyId) {
         final CommandSourceStack source = context.getSource();
-        final String name = StringArgumentType.getString(context, "name");
+        final String name = StringArgument.getString(context, "name");
         final Portal existing = PortalManager.findByName(name);
         if (existing == null) {
             source.sendFailure(Component.literal("Crythst: unknown portal '" + name + "'"));
@@ -225,7 +227,7 @@ public final class PortalCommand {
 
     private static int detach(CommandContext<CommandSourceStack> context) {
         final CommandSourceStack source = context.getSource();
-        final String name = StringArgumentType.getString(context, "name");
+        final String name = StringArgument.getString(context, "name");
         final Portal portal = PortalManager.findByName(name);
         if (portal == null) {
             source.sendFailure(Component.literal("Crythst: unknown portal '" + name + "'"));
@@ -249,7 +251,7 @@ public final class PortalCommand {
     }
 
     private static int remove(CommandContext<CommandSourceStack> context) {        final CommandSourceStack source = context.getSource();
-        final String name = StringArgumentType.getString(context, "name");
+        final String name = StringArgument.getString(context, "name");
         final Portal removed = PortalManager.remove(name);
         if (removed == null) {
             source.sendFailure(Component.literal("Crythst: unknown portal '" + name + "'"));

@@ -3,7 +3,7 @@ package io.mikaple.crythst.client.render.portal;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.mikaple.crythst.physics.portal.PortalSnapshot;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -31,7 +31,7 @@ final class PortalSurfaceRenderer {
     private PortalSurfaceRenderer() {
     }
 
-    static void render(LevelRenderContext context) {
+    static void render(LevelSubmitContext context) {
         if (!PortalCaptureSettings.RENDER_ENABLED
                 || PortalRenderManager.isDestinationExtracting()
                 || !PortalCaptureSettings.DEBUG_MASK

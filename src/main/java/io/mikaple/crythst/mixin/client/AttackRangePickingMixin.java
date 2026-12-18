@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * Keeps 26.3's {@code attack_range} component picking in the gravity frame.
+ * Keeps 26.4.1's {@code attack_range} component picking in the gravity frame.
  *
  * <p>When the held item declares an attack range, {@code LocalPlayer} asks
  * {@link AttackRange#getClosesetHit} before the normal pick path. That method

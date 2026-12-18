@@ -118,16 +118,16 @@ final class PortalRenderDiagnostics {
         if (textureId != null) {
             try {
                 final var texture = Minecraft.getInstance().getTextureManager().getTexture(textureId);
-                textureViewOk = texture.getTextureView() != null;
-                textureW = texture.getTextureView().getWidth(0);
-                textureH = texture.getTextureView().getHeight(0);
-                sampler = String.valueOf(texture.getSampler());
+                textureViewOk = texture.textureView() != null;
+                textureW = texture.textureView().getWidth(0);
+                textureH = texture.textureView().getHeight(0);
+                sampler = String.valueOf(texture.sampler());
             } catch (Throwable ignored) {
                 textureViewOk = false;
             }
         }
         final String pipeline = type == null ? "<none>"
-                : String.valueOf(type.pipeline().getLocation());
+                : String.valueOf(type);
         final boolean viewMatches = portal != null
                 && PortalRenderManager.textureViewMatches(portal.id());
         Crythst.LOGGER.info(

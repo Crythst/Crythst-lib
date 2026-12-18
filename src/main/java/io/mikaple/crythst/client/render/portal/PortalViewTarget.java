@@ -81,9 +81,8 @@ final class PortalViewTarget {
         }
         target = replacement;
         texture.setTarget(replacement, sampler);
-        // Re-register the same wrapper so the manager cannot retain a stale
-        // texture entry across a target resize.
-        Minecraft.getInstance().getTextureManager().register(textureId, texture);
+        // The registered texture handle is the same mutable wrapper; update it
+        // in place so the next prepared render type sees the new target view.
         PortalRenderTypes.invalidate(textureId);
     }
 
@@ -97,7 +96,7 @@ final class PortalViewTarget {
             return null;
         }
         if (skyRenderer == null) {
-            skyRenderer = new SkyRenderer(textureManager, atlasManager, target);
+            skyRenderer = new SkyRenderer(textureManager, atlasManager);
         }
         return skyRenderer;
     }

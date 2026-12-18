@@ -53,6 +53,7 @@ public final class CrythstPhysicsDebugRenderer implements DebugRenderer.SimpleDe
     }
 
     private static boolean enabled(Identifier id) {
-        return Minecraft.getInstance().debugEntries.isCurrentlyEnabled(id);
+        return Minecraft.getInstance().debugEntries
+                .isCurrentlyEnabled(CrythstDebugEntries.key(id));
     }
 }

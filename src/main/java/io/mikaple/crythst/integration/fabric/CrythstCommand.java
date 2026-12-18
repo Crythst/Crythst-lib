@@ -1,7 +1,8 @@
 package io.mikaple.crythst.integration.fabric;
 
+import net.minecraft.server.permissions.PermissionCheck;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
+import net.minecraft.commands.arguments.DoubleArgument;
 import io.mikaple.crythst.api.CrythstApi;
 import io.mikaple.crythst.config.CrythstConfig;
 import io.mikaple.crythst.integration.minecraft.LevelPhysics;
@@ -27,6 +28,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.level.block.Blocks;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
@@ -42,7 +44,7 @@ public final class CrythstCommand {
                                 net.minecraft.commands.CommandBuildContext buildContext,
                                 Commands.CommandSelection selection) {
         dispatcher.register(Commands.literal("crythst")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                 .then(Commands.literal("status").executes(CrythstCommand::status))
                 .then(Commands.literal("timing").executes(CrythstCommand::timing))
                 .then(Commands.literal("voiddebug").executes(CrythstCommand::voidDebug))
@@ -59,18 +61,18 @@ public final class CrythstCommand {
                 .then(Commands.literal("playergravity")
                         .then(Commands.literal("look").executes(CrythstCommand::playerGravityLook))
                         .then(Commands.literal("reset").executes(CrythstCommand::playerGravityReset))
-                        .then(Commands.argument("x", DoubleArgumentType.doubleArg())
-                                .then(Commands.argument("y", DoubleArgumentType.doubleArg())
-                                        .then(Commands.argument("z", DoubleArgumentType.doubleArg())
+                        .then(Commands.argument("x", DoubleArgument.doubleArg())
+                                .then(Commands.argument("y", DoubleArgument.doubleArg())
+                                        .then(Commands.argument("z", DoubleArgument.doubleArg())
                                                 .executes(CrythstCommand::playerGravityFixed)))))
                 .then(Commands.literal("step").executes(context -> step(context, 1))
-                        .then(Commands.argument("count", DoubleArgumentType.doubleArg(1.0, 600.0))
+                        .then(Commands.argument("count", DoubleArgument.doubleArg(1.0, 600.0))
                                 .executes(context -> step(context,
-                                        (int) DoubleArgumentType.getDouble(context, "count")))))
+                                        (int) DoubleArgument.getDouble(context, "count")))))
                 .then(Commands.literal("gravity")
-                        .then(Commands.argument("x", DoubleArgumentType.doubleArg())
-                                .then(Commands.argument("y", DoubleArgumentType.doubleArg())
-                                        .then(Commands.argument("z", DoubleArgumentType.doubleArg())
+                        .then(Commands.argument("x", DoubleArgument.doubleArg())
+                                .then(Commands.argument("y", DoubleArgument.doubleArg())
+                                        .then(Commands.argument("z", DoubleArgument.doubleArg())
                                                 .executes(CrythstCommand::gravity)))))
         );
     }
@@ -331,9 +333,9 @@ public final class CrythstCommand {
     private static int playerGravityFixed(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         final CommandSourceStack source = context.getSource();
-        final double x = DoubleArgumentType.getDouble(context, "x");
-        final double y = DoubleArgumentType.getDouble(context, "y");
-        final double z = DoubleArgumentType.getDouble(context, "z");
+        final double x = DoubleArgument.getDouble(context, "x");
+        final double y = DoubleArgument.getDouble(context, "y");
+        final double z = DoubleArgument.getDouble(context, "z");
         final net.minecraft.server.level.ServerPlayer player = source.getPlayerOrException();
         PlayerGravity.setFixed(player, new Vector3d(x, y, z));
         source.sendSuccess(() -> Component.literal("Crythst player gravity = "
@@ -371,9 +373,9 @@ public final class CrythstCommand {
 
     private static int gravity(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context) {
         final CommandSourceStack source = context.getSource();
-        final double x = DoubleArgumentType.getDouble(context, "x");
-        final double y = DoubleArgumentType.getDouble(context, "y");
-        final double z = DoubleArgumentType.getDouble(context, "z");
+        final double x = DoubleArgument.getDouble(context, "x");
+        final double y = DoubleArgument.getDouble(context, "y");
+        final double z = DoubleArgument.getDouble(context, "z");
         final ServerLevel level = source.getLevel();
         final LevelPhysics physics = MinecraftPhysics.get(level);
         physics.world().setGravity(new Vector3d(x, y, z));

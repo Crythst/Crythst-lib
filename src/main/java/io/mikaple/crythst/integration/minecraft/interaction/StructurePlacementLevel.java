@@ -10,7 +10,6 @@ import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -202,13 +201,8 @@ final class StructurePlacementLevel implements LevelReader {
     }
 
     @Override
-    public BiomeManager getBiomeManager() {
-        return delegate == null ? null : delegate.getBiomeManager();
-    }
-
-    @Override
-    public @Nullable Holder<Biome> getUncachedNoiseBiome(int x, int y, int z) {
-        return delegate == null ? null : delegate.getUncachedNoiseBiome(x, y, z);
+    public @Nullable Holder<Biome> getUncachedBiome(int x, int y, int z) {
+        return delegate == null ? null : delegate.getUncachedBiome(x, y, z);
     }
 
     @Override

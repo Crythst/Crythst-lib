@@ -1,5 +1,6 @@
 package io.mikaple.crythst.integration.minecraft.perm;
 
+import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.context.ParsedCommandNode;
 import com.mojang.brigadier.tree.ArgumentCommandNode;
@@ -24,7 +25,7 @@ public final class PermissionNodeArgument {
     }
 
     /** The vanilla argument type used for permission-node tokens. */
-    public static ScoreHolderArgument argument() {
+    public static ArgumentType<ScoreHolderArgument.Result> argument() {
         return ScoreHolderArgument.scoreHolder();
     }
 
