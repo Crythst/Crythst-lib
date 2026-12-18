@@ -1,15 +1,15 @@
 package io.mikaple.crythst.client.render.star;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import io.mikaple.crythst.client.render.item.CrythstItemSpecialRenderers;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.oit.OitPipelineSet;
 import net.minecraft.client.renderer.oit.OitStage;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
-import net.minecraft.client.renderer.pipeline.variant.ItemRenderPipelineVariant;
 import net.minecraft.client.renderer.rendertype.CrythstRenderTypes;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -73,7 +73,7 @@ final class StarRenderTypes {
     }
 
     private static RenderType createOpaqueType(Identifier atlas) {
-        RenderSetup.RenderSetupBuilder setup = RenderSetup.nonOitBuilder(opaquePipeline())
+        RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(opaquePipeline())
                 .withTexture("Sampler0", atlas)
                 .useLightmap()
                 .useOverlay()
@@ -82,11 +82,16 @@ final class StarRenderTypes {
     }
 
     private static RenderType createTranslucentType(Identifier atlas) {
-        RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(StarRenderTypes::translucentPipeline)
+        final OitPipelineSet oit = new OitPipelineSet(
+                translucentPipeline(OitStage.DEPTH_BOUNDS),
+                translucentPipeline(OitStage.TRANSMITTANCE),
+                translucentPipeline(OitStage.ACCUMULATE));
+        RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(translucentPipeline(null))
                 .withTexture("Sampler0", atlas)
                 .useLightmap()
                 .useOverlay()
                 .setOutline(RenderSetup.OutlineProperty.NONE)
+                .setOitPipelines(oit)
                 .sortOnUpload();
         return CrythstRenderTypes.create(STAR_TRANSLUCENT_RENDER_TYPE_NAME,
                 setup.createRenderSetup());
@@ -98,7 +103,7 @@ final class StarRenderTypes {
             synchronized (StarRenderTypes.class) {
                 result = opaquePipeline;
                 if (result == null) {
-                    result = buildPipeline(ItemRenderPipelineVariant.CUTOUT, null,
+                    result = buildPipeline(RenderPipelines.ITEM_CUTOUT, null,
                             CrythstItemSpecialRenderers.STAR_PIPELINE);
                     opaquePipeline = result;
                 }
@@ -114,7 +119,7 @@ final class StarRenderTypes {
                 synchronized (StarRenderTypes.class) {
                     result = translucentNonOitPipeline;
                     if (result == null) {
-                        result = buildPipeline(ItemRenderPipelineVariant.TRANSLUCENT, null,
+                        result = buildPipeline(RenderPipelines.ITEM_TRANSLUCENT, null,
                                 STAR_TRANSLUCENT_PIPELINE);
                         translucentNonOitPipeline = result;
                     }
@@ -124,16 +129,14 @@ final class StarRenderTypes {
         }
         synchronized (TRANSLUCENT_OIT_PIPELINES) {
             return TRANSLUCENT_OIT_PIPELINES.computeIfAbsent(stage,
-                    key -> buildPipeline(ItemRenderPipelineVariant.TRANSLUCENT, key,
+                    key -> buildPipeline(RenderPipelines.OIT_ITEM.getPipeline(key), key,
                             STAR_TRANSLUCENT_PIPELINE));
         }
     }
 
-    private static RenderPipeline buildPipeline(ItemRenderPipelineVariant variant,
+    private static RenderPipeline buildPipeline(RenderPipeline base,
                                                 OitStage stage,
                                                 Identifier location) {
-        final RenderPipeline base = RenderPipelines.item(
-                new RenderPipelines.ItemParameters(variant, stage));
         final RenderPipeline.Builder builder = RenderPipeline.builder()
                 // Points at our shaders: assets/crythst/shaders/core/star.{vsh,fsh}
                 .withVertexShader(CrythstItemSpecialRenderers.STAR_SHADER)

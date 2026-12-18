@@ -2,7 +2,7 @@ package io.mikaple.crythst.integration.minecraft.perm;
 
 import net.minecraft.server.permissions.PermissionCheck;
 import com.mojang.brigadier.CommandDispatcher;
-import net.minecraft.commands.arguments.StringArgument;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
@@ -19,9 +19,8 @@ import io.mikaple.crythst.integration.minecraft.CommandSuggestions;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
-import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.server.level.ServerPlayer;
@@ -59,7 +58,7 @@ public final class PermCommand {
                         .executes(PermCommand::reload))
                 .then(Commands.literal("user")
                         .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                        .then(Commands.argument("target", StringArgument.word())
+                        .then(Commands.argument("target", StringArgumentType.word())
                                 .suggests(CommandSuggestions.serverOnly(PermCommand::suggestTargets))
                                 .then(Commands.literal("info")
                                         .executes(PermCommand::userInfo))
@@ -74,16 +73,16 @@ public final class PermCommand {
                                                 .executes(PermCommand::unsetUserNode)))
                                 .then(Commands.literal("parent")
                                         .then(Commands.literal("add")
-                                                .then(Commands.argument("group", StringArgument.word())
+                                                .then(Commands.argument("group", StringArgumentType.word())
                                                         .suggests(CommandSuggestions.serverOnly(PermCommand::suggestGroups))
                                                         .executes(PermCommand::addUserParent)))
                                         .then(Commands.literal("remove")
-                                                .then(Commands.argument("group", StringArgument.word())
+                                                .then(Commands.argument("group", StringArgumentType.word())
                                                         .suggests(CommandSuggestions.serverOnly(PermCommand::suggestGroups))
                                                         .executes(PermCommand::removeUserParent))))))
                 .then(Commands.literal("group")
                         .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                        .then(Commands.argument("name", StringArgument.word())
+                        .then(Commands.argument("name", StringArgumentType.word())
                                 .suggests(CommandSuggestions.serverOnly(PermCommand::suggestGroups))
                                 .then(Commands.literal("info")
                                         .executes(PermCommand::groupInfo))
@@ -102,11 +101,11 @@ public final class PermCommand {
                                                 .executes(PermCommand::unsetGroupNode)))
                                 .then(Commands.literal("parent")
                                         .then(Commands.literal("add")
-                                                .then(Commands.argument("parent", StringArgument.word())
+                                                .then(Commands.argument("parent", StringArgumentType.word())
                                                         .suggests(CommandSuggestions.serverOnly(PermCommand::suggestGroups))
                                                         .executes(PermCommand::addGroupParent)))
                                         .then(Commands.literal("remove")
-                                                .then(Commands.argument("parent", StringArgument.word())
+                                                .then(Commands.argument("parent", StringArgumentType.word())
                                                         .suggests(CommandSuggestions.serverOnly(PermCommand::suggestGroups))
                                                         .executes(PermCommand::removeGroupParent))))))
                 .then(Commands.literal("check")
@@ -130,9 +129,9 @@ public final class PermCommand {
     private static int userInfo(CommandContext<CommandSourceStack> context) {
         final CommandSourceStack source = context.getSource();
         final ResolvedUser resolved = resolveUser(source,
-                StringArgument.getString(context, "target"), false);
+                StringArgumentType.getString(context, "target"), false);
         if (resolved == null) {
-            return failure(source, "unknown user '" + StringArgument.getString(context, "target") + "'");
+            return failure(source, "unknown user '" + StringArgumentType.getString(context, "target") + "'");
         }
         final UserData user = PermModule.manager().model().user(resolved.uuid())
                 .orElse(new UserData(resolved.uuid(), resolved.name()));
@@ -149,7 +148,7 @@ public final class PermCommand {
 
     private static int setUserNode(CommandContext<CommandSourceStack> context, boolean allow) {
         final CommandSourceStack source = context.getSource();
-        final String target = StringArgument.getString(context, "target");
+        final String target = StringArgumentType.getString(context, "target");
         final ResolvedUser resolved = resolveUser(source, target, true);
         if (resolved == null) {
             return failure(source, "unknown user '" + target + "'");
@@ -168,7 +167,7 @@ public final class PermCommand {
 
     private static int unsetUserNode(CommandContext<CommandSourceStack> context) {
         final CommandSourceStack source = context.getSource();
-        final String target = StringArgument.getString(context, "target");
+        final String target = StringArgumentType.getString(context, "target");
         final ResolvedUser resolved = resolveUser(source, target, false);
         if (resolved == null) {
             return failure(source, "unknown user '" + target + "'");
@@ -190,14 +189,14 @@ public final class PermCommand {
 
     private static int addUserParent(CommandContext<CommandSourceStack> context) {
         final CommandSourceStack source = context.getSource();
-        final String target = StringArgument.getString(context, "target");
+        final String target = StringArgumentType.getString(context, "target");
         final ResolvedUser resolved = resolveUser(source, target, true);
         if (resolved == null) {
             return failure(source, "unknown user '" + target + "'");
         }
         final String group;
         try {
-            group = Subject.normaliseGroupName(StringArgument.getString(context, "group"));
+            group = Subject.normaliseGroupName(StringArgumentType.getString(context, "group"));
         } catch (RuntimeException error) {
             return failure(source, error.getMessage());
         }
@@ -213,14 +212,14 @@ public final class PermCommand {
 
     private static int removeUserParent(CommandContext<CommandSourceStack> context) {
         final CommandSourceStack source = context.getSource();
-        final String target = StringArgument.getString(context, "target");
+        final String target = StringArgumentType.getString(context, "target");
         final ResolvedUser resolved = resolveUser(source, target, false);
         if (resolved == null) {
             return failure(source, "unknown user '" + target + "'");
         }
         final String group;
         try {
-            group = Subject.normaliseGroupName(StringArgument.getString(context, "group"));
+            group = Subject.normaliseGroupName(StringArgumentType.getString(context, "group"));
         } catch (RuntimeException error) {
             return failure(source, error.getMessage());
         }
@@ -237,7 +236,7 @@ public final class PermCommand {
         final CommandSourceStack source = context.getSource();
         final String name;
         try {
-            name = Subject.normaliseGroupName(StringArgument.getString(context, "name"));
+            name = Subject.normaliseGroupName(StringArgumentType.getString(context, "name"));
         } catch (RuntimeException error) {
             return failure(source, error.getMessage());
         }
@@ -258,7 +257,7 @@ public final class PermCommand {
         final CommandSourceStack source = context.getSource();
         final String name;
         try {
-            name = Subject.normaliseGroupName(StringArgument.getString(context, "name"));
+            name = Subject.normaliseGroupName(StringArgumentType.getString(context, "name"));
         } catch (RuntimeException error) {
             return failure(source, error.getMessage());
         }
@@ -274,7 +273,7 @@ public final class PermCommand {
         final CommandSourceStack source = context.getSource();
         final String name;
         try {
-            name = Subject.normaliseGroupName(StringArgument.getString(context, "name"));
+            name = Subject.normaliseGroupName(StringArgumentType.getString(context, "name"));
         } catch (RuntimeException error) {
             return failure(source, error.getMessage());
         }
@@ -293,7 +292,7 @@ public final class PermCommand {
         final CommandSourceStack source = context.getSource();
         final String name;
         try {
-            name = Subject.normaliseGroupName(StringArgument.getString(context, "name"));
+            name = Subject.normaliseGroupName(StringArgumentType.getString(context, "name"));
         } catch (RuntimeException error) {
             return failure(source, error.getMessage());
         }
@@ -315,7 +314,7 @@ public final class PermCommand {
         final CommandSourceStack source = context.getSource();
         final String name;
         try {
-            name = Subject.normaliseGroupName(StringArgument.getString(context, "name"));
+            name = Subject.normaliseGroupName(StringArgumentType.getString(context, "name"));
         } catch (RuntimeException error) {
             return failure(source, error.getMessage());
         }
@@ -339,8 +338,8 @@ public final class PermCommand {
         final String name;
         final String parent;
         try {
-            name = Subject.normaliseGroupName(StringArgument.getString(context, "name"));
-            parent = Subject.normaliseGroupName(StringArgument.getString(context, "parent"));
+            name = Subject.normaliseGroupName(StringArgumentType.getString(context, "name"));
+            parent = Subject.normaliseGroupName(StringArgumentType.getString(context, "parent"));
         } catch (RuntimeException error) {
             return failure(source, error.getMessage());
         }
@@ -365,8 +364,8 @@ public final class PermCommand {
         final String name;
         final String parent;
         try {
-            name = Subject.normaliseGroupName(StringArgument.getString(context, "name"));
-            parent = Subject.normaliseGroupName(StringArgument.getString(context, "parent"));
+            name = Subject.normaliseGroupName(StringArgumentType.getString(context, "name"));
+            parent = Subject.normaliseGroupName(StringArgumentType.getString(context, "parent"));
         } catch (RuntimeException error) {
             return failure(source, error.getMessage());
         }
@@ -504,7 +503,7 @@ public final class PermCommand {
     }
 
     private static CompletableFuture<Suggestions> suggestTargets(
-            MinecraftServer server, SuggestionContext source, SuggestionsBuilder builder) {
+            MinecraftServer server, CommandSourceStack source, SuggestionsBuilder builder) {
         final Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             names.add(player.getScoreboardName());
@@ -514,12 +513,12 @@ public final class PermCommand {
                 names.add(user.name());
             }
         }
-        return SuggestionContext.suggest(names, builder);
+        return SharedSuggestionProvider.suggest(names, builder);
     }
 
     private static CompletableFuture<Suggestions> suggestGroups(
-            MinecraftServer server, SuggestionContext source, SuggestionsBuilder builder) {
-        return SuggestionContext.suggest(
+            MinecraftServer server, CommandSourceStack source, SuggestionsBuilder builder) {
+        return SharedSuggestionProvider.suggest(
                 PermModule.manager().model().groups().keySet(), builder);
     }
 

@@ -4,8 +4,6 @@ import com.mojang.blaze3d.platform.NativeImage;
 import io.mikaple.crythst.client.textures.GrayscaleColorizer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureManager;
-import net.minecraft.client.renderer.texture.TextureProvider;
-import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -16,13 +14,11 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.function.Supplier;
 
 /**
  * Creates tinted entity textures at runtime and registers them with the vanilla
@@ -106,14 +102,26 @@ public final class RuntimeTextureCache {
             final Identifier dynamicId = Identifier.fromNamespaceAndPath(
                     DYNAMIC_NAMESPACE, key.dynamicPath());
             final TextureManager textureManager = Minecraft.getInstance().getTextureManager();
-            final TintedTextureProvider provider = new TintedTextureProvider(
-                    grayscaleSource, key, dynamicId);
-            textureManager.registerProvider(dynamicId, provider);
+            final NativeImage source;
             try {
-                // Force the provider to prepare/upload immediately; the manager
-                // otherwise loads lazily on first render.
-                textureManager.getTexture(dynamicId);
+                source = loadImage(
+                        Minecraft.getInstance().getResourceManager(), grayscaleSource);
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to load runtime texture source", e);
+            }
+            final NativeImage tinted;
+            try {
+                tinted = tint(source, key);
+            } finally {
+                source.close();
+            }
+            final net.minecraft.client.renderer.texture.DynamicTexture texture =
+                    new net.minecraft.client.renderer.texture.DynamicTexture(
+                            () -> "crythst runtime " + dynamicId, tinted);
+            try {
+                textureManager.register(dynamicId, texture);
             } catch (RuntimeException e) {
+                texture.close();
                 textureManager.release(dynamicId);
                 throw e;
             }
@@ -292,70 +300,4 @@ public final class RuntimeTextureCache {
         }
     }
 
-    /** Intermediary CPU-side state produced by {@link TintedTextureProvider}. */
-    private static final class TintedState implements TextureProvider.IntermediaryResources {
-        private NativeImage image;
-
-        private TintedState(NativeImage image) {
-            this.image = image;
-        }
-
-        @Override
-        public void close() {
-            if (image != null) {
-                image.close();
-                image = null;
-            }
-        }
-    }
-
-    private static final class TintedTextureProvider
-            implements TextureProvider<TintedState, TextureResources> {
-        private final Identifier sourceId;
-        private final RuntimeTextureKey key;
-        private final Identifier dynamicId;
-
-        private TintedTextureProvider(Identifier sourceId, RuntimeTextureKey key,
-                                      Identifier dynamicId) {
-            this.sourceId = sourceId;
-            this.key = key;
-            this.dynamicId = dynamicId;
-        }
-
-        @Override
-        public TintedState prepareState(ResourceManager resources, Identifier id) throws IOException {
-            final NativeImage source = loadImage(resources, sourceId);
-            try {
-                return new TintedState(tint(source, key));
-            } finally {
-                source.close();
-            }
-        }
-
-        @Override
-        public TintedState missingState() {
-            final NativeImage missing = new NativeImage(NativeImage.Format.RGBA, 1, 1, false);
-            missing.setPixel(0, 0, 0xFFFF00FF);
-            return new TintedState(missing);
-        }
-
-        @Override
-        public TextureResources createTexture(TintedState state, Identifier id) {
-            final NativeImage uploaded = state.image;
-            final Supplier<String> label = () -> "crythst runtime " + dynamicId;
-            return TextureResources.from2dImage(label, uploaded);
-        }
-
-        @Override
-        public void dumpContents(Identifier id, Path path, TextureResources handle) {
-            // Runtime textures are diagnostic-only; no dump support needed.
-        }
-
-        @Override
-        public void releaseTexture(TextureResources handle) {
-            if (handle != null) {
-                handle.close();
-            }
-        }
-    }
 }

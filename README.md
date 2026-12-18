@@ -1,6 +1,11 @@
 # Crythst
 
-**Crythst** 是一个独立的、MIT 许可的 **模块化 Fabric 核心库**，面向 **Minecraft / Fabric 26.4.1**。
+**Crythst** 是一个独立的、MIT 许可的 **模块化 Fabric 核心库**。
+
+本仓库通过分支维护 Minecraft 版本兼容：
+
+- `main`：面向 **Minecraft / Fabric 26.4.1**
+- `mc-26.3`（本分支）：面向 **Minecraft / Fabric 26.3**
 
 它提供可组合的基础子系统：配置、可选模块生命周期、权限、玩家事件、世界运行时/区域 tick、subtick、世界生成、通用渲染生命周期 API，以及通用客户端渲染与纹理工具。
 
@@ -9,7 +14,7 @@
 - 模组 ID：`crythst`
 - Java 包名：`io.mikaple.crythst`
 - 当前版本：`0.1.0`
-- 运行环境：Java 25、Fabric Loader 0.20.1+、Fabric API 0.169.5+26.4.1
+- 运行环境：Java 25、Fabric Loader 0.20.1+、Fabric API 0.170.0+26.3（本分支）
 - 平台：Windows / macOS / Linux（x86_64、arm64）+ Android（FCL、PojavLauncher 等）
 
 > 完整文档在 **[Crythst-docs](https://crythst.github.io/Crythst-docs/)**（[源码仓库](https://github.com/Crythst/Crythst-docs)）。
@@ -62,9 +67,9 @@
 
 构建产物：
 
-- `build/libs/crythst-26.4.1-0.1.0.jar`：核心库发布 jar，不包含物理/Bullet 原生库；
-- `build/libs/crythst-26.4.1-0.1.0-dev.jar`：开发 jar，额外包含 `crythst/dev-modules.txt`；
-- `build/libs/crythst-26.4.1-0.1.0-sources.jar`：源码 jar。
+- `build/libs/crythst-26.3-0.1.0.jar`：核心库发布 jar，不包含物理/Bullet 原生库；
+- `build/libs/crythst-26.3-0.1.0-dev.jar`：开发 jar，额外包含 `crythst/dev-modules.txt`；
+- `build/libs/crythst-26.3-0.1.0-sources.jar`：源码 jar。
 
 ## 依赖与构建顺序
 
@@ -73,7 +78,7 @@ cd Crythst && ./glasew jar
 cd ../Crythst-quasar && ./glasew jar
 ```
 
-`Crythst-quasar` 默认读取相邻目录的 `../Crythst/build/libs/crythst-26.4.1-0.1.0.jar`，也可以通过 `-Pcrythst_jar=/absolute/path/to/crythst.jar` 指定。
+`Crythst-quasar` 等其他项目仍以 `main` 分支的 26.4.1 产物为主；需要时可通过 `-Pcrythst_jar=/absolute/path/to/crythst.jar` 指定本分支构建的 26.3 jar。
 
 ## 相关文档
 

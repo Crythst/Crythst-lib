@@ -1,7 +1,8 @@
 package io.mikaple.crythst.api.render;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
@@ -74,7 +75,7 @@ class CrythstRenderApiTest {
                 .withFragmentShader(Identifier.fromNamespaceAndPath("minecraft", "core/position_tex"))
                 .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX)
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-                .withColorTargetState(new ColorTargetState(java.util.Optional.empty(), 15))
+                .withColorTargetState(new ColorTargetState(java.util.Optional.empty(), GpuFormat.RGBA8_UNORM, 15))
                 .withDepthStencilState(new DepthStencilState(
                         CompareOp.GREATER_THAN_OR_EQUAL, false))
                 .withCull(false)

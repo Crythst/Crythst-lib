@@ -68,7 +68,7 @@ public final class SubtickScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         graphics.fill(0, 0, this.width, this.height, 0xD0101010);
         graphics.text(this.font, Component.literal("Crythst Subtick Live"),
                 8, 8, 0xFFFFFF);
@@ -146,7 +146,7 @@ public final class SubtickScreen extends Screen {
             }
             graphics.disableScissor();
         }
-        super.extractRenderState(graphics);
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
 
     private void step(int count) {

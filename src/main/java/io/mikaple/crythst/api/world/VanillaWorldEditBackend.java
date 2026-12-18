@@ -9,7 +9,7 @@ import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.sounds.BlockSoundSet;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueInput;
@@ -117,11 +117,13 @@ public final class VanillaWorldEditBackend implements WorldEditBackend {
             }
 
             if (options.playSound()) {
-                final BlockSoundSet sound = change.state().getSounds(level);
-                sound.placeSound().ifPresent(event -> level.playSound(
-                        null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
-                        event, SoundSource.BLOCKS,
-                        (sound.volume() + 1.0F) / 2.0F, sound.pitch() * 0.8F));
+                final SoundType sound = change.state().getSoundType();
+                if (sound != SoundType.EMPTY) {
+                    level.playSound(
+                            null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            sound.getPlaceSound(), SoundSource.BLOCKS,
+                            (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+                }
             }
 
             if (!drops.isEmpty()) {

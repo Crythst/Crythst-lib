@@ -4,11 +4,10 @@
 
 ## 新需求 / 已知问题记录（2026-12-19）
 
-- [ ] **Crythst 核心库同时兼容 Minecraft 26.3 与 26.4.1**
+- [x] **Crythst 核心库同时兼容 Minecraft 26.3 与 26.4.1**
   - 仅本核心库需要 26.3 兼容；`Crythst-quasar`、`Crythst-creative` 等其他项目不需要。
-  - 需要一套可同时构建/运行 26.3 和 26.4.1 的配置（版本属性/独立 source set 或等价方案）。
-  - 需要核对并隔离两版之间的 Fabric API、映射及 API 差异。
-  - README、文档与发布产物需明确标注对应版本。
+  - 26.4.1 保持在 `main`；26.3 在 `mc-26.3` 分支维护，版本属性、Fabric API、渲染/命令/世界生成适配和测试均已在该分支完成。
+  - README 与发布产物已按分支/版本区分。
 
 - [ ] **传送门切割物理结构 / 切割渲染仍有 bug（先记录，后续修复）**
   - 对应最近实现：`Crythst-quasar` `5365ec8`（`StructureCut`、`CutStructureRenderer`、

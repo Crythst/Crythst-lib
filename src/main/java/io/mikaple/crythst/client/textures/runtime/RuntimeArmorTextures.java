@@ -10,7 +10,7 @@ import net.minecraft.world.item.equipment.EquipmentAsset;
  * armor.
  *
  * <p>This class is intentionally <strong>disabled by default</strong>. It exists
- * to demonstrate the 26.4.1 integration point and is used by the optional
+ * to demonstrate the 26.3 integration point and is used by the optional
  * {@code EquipmentLayerRendererRuntimeTextureMixin}. Nothing happens unless the
  * JVM property {@code -Dcrythst.runtimeTextures.diamondArmor=true} is set.
  * The mixin config itself is registered in this repository's

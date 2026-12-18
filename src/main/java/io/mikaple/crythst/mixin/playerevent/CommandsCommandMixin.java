@@ -1,6 +1,6 @@
 package io.mikaple.crythst.mixin.playerevent;
 
-import net.minecraft.commands.ParseBox;
+import com.mojang.brigadier.ParseResults;
 import io.mikaple.crythst.api.playerevent.PlayerCommandEvent;
 import io.mikaple.crythst.api.playerevent.PlayerEvents;
 import net.minecraft.commands.CommandSourceStack;
@@ -19,13 +19,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Commands.class)
 public abstract class CommandsCommandMixin {
     @Inject(
-            method = "performCommand(Lnet/minecraft/commands/CommandSourceStack;"
-                    + "Lnet/minecraft/commands/ParseBox$Result;Ljava/lang/String;)V",
+            method = "performCommand(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)V",
             at = @At("HEAD"),
             cancellable = true
     )
-    private static void crythst$command(CommandSourceStack source, ParseBox.Result parsed,
-                                        String command, CallbackInfo callback) {
+    private void crythst$command(ParseResults<CommandSourceStack> parsed,
+                                 String command, CallbackInfo callback) {
+        final CommandSourceStack source = parsed.getContext().getSource();
         final ServerPlayer player = source.getPlayer();
         if (player != null
                 && !PlayerEvents.fire(new PlayerCommandEvent(player, command, source))) {

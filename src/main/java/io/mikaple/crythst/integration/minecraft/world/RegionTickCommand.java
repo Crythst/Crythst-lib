@@ -2,9 +2,9 @@ package io.mikaple.crythst.integration.minecraft.world;
 
 import net.minecraft.server.permissions.PermissionCheck;
 import com.mojang.brigadier.CommandDispatcher;
-import net.minecraft.commands.arguments.FloatArgument;
-import net.minecraft.commands.arguments.IntegerArgument;
-import net.minecraft.commands.arguments.StringArgument;
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -19,7 +19,7 @@ import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickSession;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.permissions.Permissions;
@@ -83,10 +83,10 @@ public final class RegionTickCommand {
     private static LiteralArgumentBuilder<CommandSourceStack> root() {
         return Commands.literal("regiontick")
                 .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                .then(Commands.argument("region", StringArgument.word())
+                .then(Commands.argument("region", StringArgumentType.word())
                         .suggests(CommandSuggestions.serverOnly((server, source, builder) ->
-                                SuggestionContext.suggest(
-                                        source.level() instanceof ServerLevel level
+                                SharedSuggestionProvider.suggest(
+                                        source.getLevel() instanceof ServerLevel level
                                                 ? WorldRuntime.get(level).store().names()
                                                 : List.of(),
                                         builder)))
@@ -96,19 +96,19 @@ public final class RegionTickCommand {
                                 .executes(context -> freeze(context, false)))
                         .then(Commands.literal("rate")
                                 .then(Commands.argument("rate",
-                                                FloatArgument.floatArg(
+                                                FloatArgumentType.floatArg(
                                                         RegionTickControl.MIN_RATE,
                                                         RegionTickControl.MAX_RATE))
                                         .executes(RegionTickCommand::rate)))
                         .then(Commands.literal("sprint")
                                 .then(Commands.argument("ticks",
-                                                IntegerArgument.integer(1, 1_000_000))
+                                                IntegerArgumentType.integer(1, 1_000_000))
                                         .executes(RegionTickCommand::sprint))
                                 .then(Commands.literal("stop")
                                         .executes(RegionTickCommand::stopSprint)))
                         .then(Commands.literal("step")
                                 .then(Commands.argument("ticks",
-                                                IntegerArgument.integer(1, 1000))
+                                                IntegerArgumentType.integer(1, 1000))
                                         .executes(RegionTickCommand::step)))
                         .then(Commands.literal("subtick")
                                 .then(Commands.literal("start")
@@ -121,14 +121,14 @@ public final class RegionTickCommand {
                                         .executes(RegionTickCommand::subtickQuery))
                                 .then(Commands.literal("step")
                                         .then(Commands.argument("count",
-                                                        IntegerArgument.integer(1, 1000))
+                                                        IntegerArgumentType.integer(1, 1000))
                                                 .executes(RegionTickCommand::subtickStep))
                                         .executes(context -> subtickStep(context, 1)))
                                 .then(Commands.literal("autostep")
                                         .executes(RegionTickCommand::toggleAutoStep))
                                 .then(Commands.literal("autodelay")
                                         .then(Commands.argument("seconds",
-                                                        FloatArgument.floatArg(0.01F, 60.0F))
+                                                        FloatArgumentType.floatArg(0.01F, 60.0F))
                                                 .executes(RegionTickCommand::autoDelay))
                                         .executes(RegionTickCommand::autoDelayQuery))
                                 .then(Commands.literal("autostop")
@@ -180,7 +180,7 @@ public final class RegionTickCommand {
         if (!region.enabled()) {
             throw ERROR_DISABLED.create();
         }
-        final float value = FloatArgument.getFloat(context, "rate");
+        final float value = FloatArgumentType.getFloat(context, "rate");
         final RegionTickControl control = runtime.tickControl(region.name());
         control.rate(value);
         activate(runtime, region);
@@ -202,7 +202,7 @@ public final class RegionTickCommand {
         if (control.frozen()) {
             throw ERROR_FROZEN.create();
         }
-        final int ticks = IntegerArgument.getInteger(context, "ticks");
+        final int ticks = IntegerArgumentType.getInteger(context, "ticks");
         control.sprint(ticks);
         activate(runtime, region);
         source(context).sendSuccess(() -> Component.literal(
@@ -231,7 +231,7 @@ public final class RegionTickCommand {
         if (!control.frozen()) {
             throw ERROR_NOT_FROZEN.create();
         }
-        final int ticks = IntegerArgument.getInteger(context, "ticks");
+        final int ticks = IntegerArgumentType.getInteger(context, "ticks");
         final RegionTickManager.StepResult result =
                 runtime.tickManager().stepRegionNow(region, ticks);
         SubtickServerNetworking.broadcast(runtime.level());
@@ -324,7 +324,7 @@ public final class RegionTickCommand {
 
     private static int subtickStep(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
-        return subtickStep(context, IntegerArgument.getInteger(context, "count"));
+        return subtickStep(context, IntegerArgumentType.getInteger(context, "count"));
     }
 
     private static int subtickStep(CommandContext<CommandSourceStack> context, int count)
@@ -398,7 +398,7 @@ public final class RegionTickCommand {
         final WorldRuntime runtime = runtime(context);
         final WorldRegion region = enabledRegion(context);
         final SubtickSession session = requireSession(context);
-        final float seconds = FloatArgument.getFloat(context, "seconds");
+        final float seconds = FloatArgumentType.getFloat(context, "seconds");
         final int millis = Math.max(10, Math.min(60_000, Math.round(seconds * 1000.0F)));
         session.setAutoDelayMillis(millis);
         SubtickServerNetworking.broadcast(runtime.level());
@@ -509,7 +509,7 @@ public final class RegionTickCommand {
 
     private static WorldRegion region(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
-        final String name = StringArgument.getString(context, "region");
+        final String name = StringArgumentType.getString(context, "region");
         return runtime(context).region(name).orElseThrow(ERROR_UNKNOWN::create);
     }
 

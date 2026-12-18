@@ -12,9 +12,12 @@ import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.ScoreHolderArgument;
-import net.minecraft.commands.arguments.SerializableArgument;
-import net.minecraft.commands.suggestions.CustomSuggestion;
+import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.synchronization.ArgumentTypeInfos;
+import net.minecraft.commands.synchronization.SuggestionProviders;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundCommandsPacket;
 import net.minecraft.server.Bootstrap;
@@ -69,10 +72,10 @@ class PermissionNodeArgumentRegistrationTest {
             assertTrue(isVanilla(type.getClass()),
                     () -> "custom command argument type would break vanilla clients: "
                             + type.getClass().getName());
-            final SerializableArgument<?> argument = assertDoesNotThrow(
-                    () -> SerializableArgument.unwrapOrThrow(type),
+            assertTrue(ArgumentTypeInfos.isClassRecognized(type.getClass()),
                     () -> "unserializable command argument type: " + type.getClass().getName());
-            if (argument instanceof ScoreHolderArgument) {
+            assertDoesNotThrow(() -> ArgumentTypeInfos.byClass(type));
+            if (type instanceof ScoreHolderArgument) {
                 sawScoreHolder = true;
             }
         }
@@ -85,9 +88,6 @@ class PermissionNodeArgumentRegistrationTest {
         assertTrue(BuiltInRegistries.COMMAND_ARGUMENT_TYPE.keySet().stream()
                         .noneMatch(id -> id.getNamespace().equals("crythst")),
                 "vanilla clients cannot deserialize custom command argument types");
-        assertTrue(BuiltInRegistries.COMMAND_SUGGESTION_TYPE.keySet().stream()
-                        .noneMatch(id -> id.getNamespace().equals("crythst")),
-                "vanilla clients cannot deserialize custom suggestion types");
     }
 
     @Test
@@ -102,8 +102,25 @@ class PermissionNodeArgumentRegistrationTest {
         final ClientboundCommandsPacket decoded =
                 ClientboundCommandsPacket.STREAM_CODEC.decode(buffer);
 
+        final CommandBuildContext buildContext = CommandBuildContext.simple(
+                new HolderLookup.Provider() {
+                    @Override
+                    public java.util.stream.Stream<
+                            net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<?>>>
+                            listRegistryKeys() {
+                        return java.util.stream.Stream.empty();
+                    }
+
+                    @Override
+                    public <T> java.util.Optional<?
+                            extends HolderLookup.RegistryLookup<T>> lookup(
+                            net.minecraft.resources.ResourceKey<? extends
+                                    net.minecraft.core.Registry<? extends T>> key) {
+                        return java.util.Optional.empty();
+                    }
+                }, FeatureFlagSet.of());
         final RootCommandNode<CommandSourceStack> root =
-                decoded.getRoot(new TestNodeBuilder());
+                decoded.getRoot(buildContext, new TestNodeBuilder());
 
         assertNotNull(root.getChild("perm"), "vanilla command-tree round trip lost /perm");
     }
@@ -111,12 +128,19 @@ class PermissionNodeArgumentRegistrationTest {
     private static final class TestNodeInspector
             implements ClientboundCommandsPacket.NodeInspector<CommandSourceStack> {
         @Override
-        public boolean isExecutable(CommandNode<? extends CommandSourceStack> node) {
+        public net.minecraft.resources.Identifier suggestionId(
+                ArgumentCommandNode<CommandSourceStack, ?> node) {
+            final var provider = node.getCustomSuggestions();
+            return provider == null ? null : SuggestionProviders.getName(provider);
+        }
+
+        @Override
+        public boolean isExecutable(CommandNode<CommandSourceStack> node) {
             return node.getCommand() != null;
         }
 
         @Override
-        public boolean isRestricted(CommandNode<? extends CommandSourceStack> node) {
+        public boolean isRestricted(CommandNode<CommandSourceStack> node) {
             return false;
         }
     }
@@ -129,12 +153,14 @@ class PermissionNodeArgumentRegistrationTest {
         }
 
         @Override
+        @SuppressWarnings({"unchecked", "rawtypes"})
         public ArgumentBuilder<CommandSourceStack, ?> createArgument(
-                String name, ArgumentType<?> type, CustomSuggestion suggestion) {
+                String name, ArgumentType<?> type, net.minecraft.resources.Identifier suggestionId) {
             final RequiredArgumentBuilder<CommandSourceStack, ?> builder =
                     Commands.argument(name, type);
-            if (suggestion != null) {
-                builder.suggests(suggestion.toBrigadier());
+            if (suggestionId != null) {
+                builder.suggests(SuggestionProviders.cast(
+                        SuggestionProviders.getProvider(suggestionId)));
             }
             return builder;
         }

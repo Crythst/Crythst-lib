@@ -1,14 +1,9 @@
 package io.mikaple.crythst.client.render.item;
 
-import com.mojang.serialization.MapCodec;
 import io.mikaple.crythst.Crythst;
 import io.mikaple.crythst.client.render.star.StarItemModelRenderer;
-import net.minecraft.client.core.registries.ClientRegistries;
-import net.minecraft.client.renderer.special.SpecialModelRenderer;
-import net.minecraft.core.Registry;
-import net.minecraft.core.WritableRegistry;
+import net.minecraft.client.renderer.special.SpecialModelRenderers;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
 
 /**
  * Client-side registration for Crythst's item special renderers.
@@ -54,17 +49,14 @@ public final class CrythstItemSpecialRenderers {
      * client bootstrap, so this call is a no-op once that has run.
      */
     public static synchronized void register() {
-        registered = true;
+        registerInto();
     }
 
     /** Called from the {@code SpecialModelRenderers.bootstrap} mixin. */
-    public static synchronized void registerInto(
-            WritableRegistry<MapCodec<? extends SpecialModelRenderer.Unbaked<?>>> registry) {
-        final ResourceKey<MapCodec<? extends SpecialModelRenderer.Unbaked<?>>> key =
-                ResourceKey.create(ClientRegistries.SPECIAL_MODEL_RENDERER_TYPE, STAR_ID);
-        if (!registry.containsKey(key)) {
-            Registry.register(registry, key, StarItemModelRenderer.Unbaked.MAP_CODEC);
+    public static synchronized void registerInto() {
+        if (!registered) {
+            SpecialModelRenderers.ID_MAPPER.put(STAR_ID, StarItemModelRenderer.Unbaked.MAP_CODEC);
+            registered = true;
         }
-        registered = true;
     }
 }

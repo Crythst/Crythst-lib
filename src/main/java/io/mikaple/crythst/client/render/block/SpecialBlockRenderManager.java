@@ -2,7 +2,7 @@ package io.mikaple.crythst.client.render.block;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientChunkCache;
@@ -200,7 +200,7 @@ public final class SpecialBlockRenderManager {
     /**
      * Submits all cached blocks from {@code LevelRenderEvents.BEFORE_GIZMOS}.
      */
-    private static void render(LevelSubmitContext context) {
+    private static void render(LevelRenderContext context) {
         if (TRACKED.isEmpty() || SpecialBlockRenderers.isEmpty()) {
             return;
         }
@@ -263,7 +263,7 @@ public final class SpecialBlockRenderManager {
      * is only a fallback (for example if another renderer reuses the event
      * outside a normal level pass).
      */
-    private static Vec3 cameraPosition(LevelSubmitContext context, Minecraft minecraft) {
+    private static Vec3 cameraPosition(LevelRenderContext context, Minecraft minecraft) {
         final LevelRenderState levelState = context.levelState();
         final CameraRenderState camera = levelState == null ? null : levelState.cameraRenderState;
         if (camera != null && camera.pos != null) {

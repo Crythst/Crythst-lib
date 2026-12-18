@@ -8,7 +8,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
-import net.minecraft.world.level.biome.NoiseBiomeResolver;
+import net.minecraft.world.level.biome.BiomeResolver;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -122,7 +122,7 @@ class WorldGenRegistryTest {
         }
 
         @Override
-        public NoiseBiomeResolver createResolver(Climate.Sampler sampler) {
+        public BiomeResolver createResolver(Climate.Sampler sampler) {
             return (x, y, z) -> null;
         }
     }

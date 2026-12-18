@@ -1,6 +1,6 @@
 package io.mikaple.crythst.api.render;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import io.mikaple.crythst.Crythst;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;

@@ -10,9 +10,8 @@ import io.mikaple.crythst.api.render.RenderStage;
 import net.fabricmc.fabric.api.client.rendering.v1.level.AbstractLevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderPassRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -73,35 +72,29 @@ public final class RenderApiClient {
             return true;
         });
         LevelRenderEvents.BEFORE_GIZMOS.register(context ->
-                dispatch(RenderStage.BEFORE_GIZMOS, context, null, null, null));
+                dispatch(RenderStage.BEFORE_GIZMOS, context, null,
+                        context.submitNodeCollector(), context.poseStack()));
         LevelRenderEvents.COLLECT_SUBMITS.register(context ->
                 dispatch(RenderStage.COLLECT_SUBMITS, context, null,
                         context.submitNodeCollector(), context.poseStack()));
         LevelRenderEvents.BEFORE_RENDER_PASS.register(context ->
                 dispatch(RenderStage.BEFORE_RENDER_PASS, context, null, null, null));
         LevelRenderEvents.START_MAIN.register(context ->
-                dispatch(RenderStage.BEFORE_MAIN_RENDER, context,
-                        context.renderPass(), null, null));
+                dispatch(RenderStage.BEFORE_MAIN_RENDER, context, null, null, null));
         LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register(context ->
-                dispatch(RenderStage.AFTER_OPAQUE_TERRAIN, context,
-                        context.renderPass(), null, null));
+                dispatch(RenderStage.AFTER_OPAQUE_TERRAIN, context, null, null, null));
         LevelRenderEvents.AFTER_SOLID_FEATURES.register(context ->
-                dispatch(RenderStage.AFTER_SOLID_FEATURES, context,
-                        context.renderPass(), null, null));
+                dispatch(RenderStage.AFTER_SOLID_FEATURES, context, null, null, null));
         LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN.register(context ->
-                dispatch(RenderStage.BEFORE_TRANSLUCENT_TERRAIN, context,
-                        context.renderPass(), null, null));
+                dispatch(RenderStage.BEFORE_TRANSLUCENT_TERRAIN, context, null, null, null));
         LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register(context ->
-                dispatch(RenderStage.AFTER_TRANSLUCENT_TERRAIN, context,
-                        context.renderPass(), null, null));
+                dispatch(RenderStage.AFTER_TRANSLUCENT_TERRAIN, context, null, null, null));
         LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register(context ->
-                dispatch(RenderStage.AFTER_TRANSLUCENT_FEATURES, context,
-                        context.renderPass(), null, null));
+                dispatch(RenderStage.AFTER_TRANSLUCENT_FEATURES, context, null, null, null));
         LevelRenderEvents.AFTER_RENDER_PASS.register(context ->
                 dispatch(RenderStage.AFTER_RENDER_PASS, context, null, null, null));
         LevelRenderEvents.END_MAIN.register(context ->
-                dispatch(RenderStage.AFTER_MAIN_RENDER, context,
-                        context.renderPass(), null, null));
+                dispatch(RenderStage.AFTER_MAIN_RENDER, context, null, null, null));
         LevelExtractionEvents.END_EXTRACTION.register(RenderApiClient::dispatchEndExtraction);
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
                 Identifier.fromNamespaceAndPath(Crythst.MOD_ID, "render_api"),
