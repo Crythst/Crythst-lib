@@ -37,9 +37,11 @@ import net.minecraft.world.ticks.ScheduledTick;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Executes a frozen region tick as individually steppable updates.
@@ -86,6 +88,7 @@ final class RegionUpdateStepper {
     private final Deque<ScheduledTick<?>> scheduledBlocks = new ArrayDeque<>();
     private final Deque<ScheduledTick<?>> scheduledFluids = new ArrayDeque<>();
     private final Deque<BlockEventData> blockEvents = new ArrayDeque<>();
+    private final Set<BlockEventData> deferredBlockEvents = new HashSet<>();
     private final Deque<Entity> entities = new ArrayDeque<>();
     private final Deque<BlockEntityTask> blockEntities = new ArrayDeque<>();
 
@@ -166,6 +169,7 @@ final class RegionUpdateStepper {
         scheduledBlocks.clear();
         scheduledFluids.clear();
         blockEvents.clear();
+        deferredBlockEvents.clear();
         entities.clear();
         blockEntities.clear();
         rootPending.clear();
@@ -290,6 +294,7 @@ final class RegionUpdateStepper {
         scheduledBlocks.clear();
         scheduledFluids.clear();
         blockEvents.clear();
+        deferredBlockEvents.clear();
         entities.clear();
         blockEntities.clear();
         // Do not clear rootPending/pendingStack/addedThisLayer here: external
@@ -304,6 +309,7 @@ final class RegionUpdateStepper {
         scheduledBlocks.clear();
         scheduledFluids.clear();
         blockEvents.clear();
+        deferredBlockEvents.clear();
         entities.clear();
         blockEntities.clear();
         rootPending.clear();
@@ -409,13 +415,30 @@ final class RegionUpdateStepper {
                 return null;
             }
             case BLOCK_EVENT -> {
-                while (!blockEvents.isEmpty()) {
-                    final BlockEventData event = blockEvents.pollFirst();
+                while (true) {
+                    BlockEventData event = blockEvents.pollFirst();
+                    if (event == null) {
+                        // Vanilla runBlockEvents keeps draining events added
+                        // during earlier events in the same tick. Re-read the
+                        // live queue once our snapshot is empty.
+                        final ObjectLinkedOpenHashSet<BlockEventData> queued =
+                                invoker.crythst$blockEvents();
+                        for (BlockEventData candidate : queued) {
+                            if (bounds.contains(candidate.pos())
+                                    && !deferredBlockEvents.contains(candidate)
+                                    && !blockEvents.contains(candidate)) {
+                                blockEvents.addLast(candidate);
+                            }
+                        }
+                        event = blockEvents.pollFirst();
+                        if (event == null) {
+                            return null;
+                        }
+                    }
                     if (executeBlockEvent(session, invoker, event)) {
                         return SubtickKind.BLOCK_EVENT.phaseId();
                     }
                 }
-                return null;
             }
             case ENTITY_TICK -> {
                 while (!entities.isEmpty()) {
@@ -605,8 +628,13 @@ final class RegionUpdateStepper {
         if (!events.remove(event)) {
             return false;
         }
-        if (!level.shouldTickBlocksAt(event.pos())) {
+        final boolean shouldTick;
+        try (RegionTickHooks.Guard ignored = RegionTickHooks.forcedTick()) {
+            shouldTick = level.shouldTickBlocksAt(event.pos());
+        }
+        if (!shouldTick) {
             events.add(event);
+            deferredBlockEvents.add(event);
             return false;
         }
         beginExecution(session, false);
