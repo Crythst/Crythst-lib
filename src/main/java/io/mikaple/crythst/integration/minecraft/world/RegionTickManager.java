@@ -1,5 +1,6 @@
 package io.mikaple.crythst.integration.minecraft.world;
 
+import io.mikaple.crythst.Crythst;
 import io.mikaple.crythst.api.world.RegionBounds;
 import io.mikaple.crythst.api.world.RegionTickSettings;
 import io.mikaple.crythst.api.world.WorldRegion;
@@ -80,6 +81,7 @@ public final class RegionTickManager {
     }
 
     public void remove(String name) {
+        flushPendingUpdates(name);
         controls.remove(name);
         steppers.remove(name);
         final SubtickSession session = subtickSessions.remove(name);
@@ -88,6 +90,19 @@ public final class RegionTickManager {
             SubtickMarkerService.showLatest(runtime.level(), List.of());
         }
         virtualClocks.remove(name);
+    }
+
+    private void flushPendingUpdates(String name) {
+        final RegionUpdateStepper stepper = steppers.get(name);
+        final SubtickSession session = subtickSessions.get(name);
+        if (stepper == null || session == null || !session.active()) {
+            return;
+        }
+        try {
+            stepper.flushPending(session);
+        } catch (RuntimeException error) {
+            Crythst.LOGGER.warn("Failed to flush pending subtick updates for {}", name, error);
+        }
     }
 
     public void clear() {
@@ -153,6 +168,7 @@ public final class RegionTickManager {
             final SubtickSession session = entry.getValue();
             final WorldRegion region = runtime.region(entry.getKey()).orElse(null);
             if (session == null || !session.active() || region == null || !region.enabled()) {
+                flushPendingUpdates(entry.getKey());
                 if (session != null) {
                     session.deactivate();
                 }
@@ -584,6 +600,7 @@ public final class RegionTickManager {
             if (name.equals(registered.name())) {
                 continue;
             }
+            flushPendingUpdates(name);
             final SubtickSession old = subtickSessions.remove(name);
             steppers.remove(name);
             if (old != null) {
@@ -596,6 +613,7 @@ public final class RegionTickManager {
         final RegionTickControl control = control(registered.name());
         SubtickSession session = subtickSessions.get(registered.name());
         if (session == null || !session.active()) {
+            steppers.remove(registered.name());
             final boolean unfreezeOnStop = !control.frozen();
             control.freeze();
             session = new SubtickSession(registered.name(), registered.bounds(), unfreezeOnStop);
@@ -604,7 +622,6 @@ public final class RegionTickManager {
             session.bounds(registered.bounds());
             control.freeze();
         }
-        steppers.remove(registered.name());
         SubtickMarkerService.showLatest(runtime.level(), List.of());
         return session;
     }
@@ -623,6 +640,10 @@ public final class RegionTickManager {
     /** Stops a live subtick session and restores the prior freeze state. */
     public SubtickSession stopSubtick(WorldRegion region) {
         Objects.requireNonNull(region, "region");
+        // Flush deferred neighbour/shape updates while the session/stepper are
+        // still alive; otherwise updates captured while frozen would be lost
+        // when the region resumes normal vanilla ticking.
+        flushPendingUpdates(region.name());
         final SubtickSession session = subtickSessions.remove(region.name());
         if (session != null) {
             session.deactivate();

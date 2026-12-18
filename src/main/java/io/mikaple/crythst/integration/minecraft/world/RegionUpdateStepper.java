@@ -133,6 +133,31 @@ final class RegionUpdateStepper {
         return rootPending.size() + pendingStack.size() + addedThisLayer.size();
     }
 
+    /**
+     * Executes all still-deferred neighbour/shape updates immediately. Used
+     * when a live subtick session stops, so captures made while frozen are not
+     * discarded when the region returns to normal vanilla ticking.
+     */
+    void flushPending(SubtickSession session) {
+        if (session == null || pendingCount() == 0) {
+            return;
+        }
+        int guard = 0;
+        while (true) {
+            final PendingNeighborUpdate pending = pollPending();
+            if (pending == null) {
+                break;
+            }
+            executePending(session, pending);
+            if (++guard > 100_000) {
+                rootPending.clear();
+                pendingStack.clear();
+                addedThisLayer.clear();
+                break;
+            }
+        }
+    }
+
     /** Discards all pending work for this stepper. */
     void reset() {
         tickActive = false;
