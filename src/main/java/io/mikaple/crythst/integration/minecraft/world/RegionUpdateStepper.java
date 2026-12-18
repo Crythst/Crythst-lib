@@ -97,8 +97,10 @@ final class RegionUpdateStepper {
 
     private final Deque<PendingNeighborUpdate> rootPending = new ArrayDeque<>();
     private final Deque<PendingNeighborUpdate> pendingStack = new ArrayDeque<>();
+    private final List<PendingNeighborUpdate> addedThisLayer = new ArrayList<>();
 
     private boolean executing;
+    private boolean capturing;
     private boolean executingPending;
 
     RegionUpdateStepper(RegionTickManager manager, String regionName, long initialChunkCursor) {
@@ -117,8 +119,20 @@ final class RegionUpdateStepper {
         return bounds;
     }
 
-    boolean capturing() {
+    boolean executing() {
         return executing;
+    }
+
+    boolean capturing() {
+        return capturing;
+    }
+
+    void enqueuePending(PendingNeighborUpdate update) {
+        if (executingPending) {
+            addedThisLayer.add(update);
+        } else {
+            rootPending.addLast(update);
+        }
     }
 
     /** Captures a neighbour/shape update caused by an external action while frozen. */
@@ -127,7 +141,7 @@ final class RegionUpdateStepper {
     }
 
     int pendingCount() {
-        return rootPending.size() + pendingStack.size();
+        return rootPending.size() + pendingStack.size() + addedThisLayer.size();
     }
 
     /**
@@ -149,6 +163,7 @@ final class RegionUpdateStepper {
             if (++guard > 100_000) {
                 rootPending.clear();
                 pendingStack.clear();
+                addedThisLayer.clear();
                 break;
             }
         }
@@ -167,7 +182,9 @@ final class RegionUpdateStepper {
         blockEntities.clear();
         rootPending.clear();
         pendingStack.clear();
+        addedThisLayer.clear();
         executing = false;
+        capturing = false;
         executingPending = false;
     }
 
@@ -306,6 +323,7 @@ final class RegionUpdateStepper {
         blockEntities.clear();
         rootPending.clear();
         pendingStack.clear();
+        addedThisLayer.clear();
     }
 
     private void preparePhase() {
@@ -474,6 +492,12 @@ final class RegionUpdateStepper {
     }
 
     private PendingNeighborUpdate pollPending() {
+        if (!addedThisLayer.isEmpty()) {
+            for (int i = addedThisLayer.size() - 1; i >= 0; i--) {
+                pendingStack.push(addedThisLayer.get(i));
+            }
+            addedThisLayer.clear();
+        }
         if (!pendingStack.isEmpty()) {
             return pendingStack.pop();
         }
@@ -655,9 +679,10 @@ final class RegionUpdateStepper {
                 level.dimension(), packet);
     }
 
-    private void beginExecution(SubtickSession session, boolean pending) {
+    private void beginExecution(SubtickSession session, boolean captureNested) {
         session.beginUpdate(stepTime);
-        executingPending = pending;
+        executingPending = captureNested;
+        capturing = captureNested;
         executing = true;
         manager.enterStepper(this);
     }
@@ -665,6 +690,7 @@ final class RegionUpdateStepper {
     private void endExecution() {
         manager.exitStepper(this);
         executing = false;
+        capturing = false;
         executingPending = false;
     }
 

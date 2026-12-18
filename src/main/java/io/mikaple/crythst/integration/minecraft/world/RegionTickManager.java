@@ -703,11 +703,18 @@ public final class RegionTickManager {
         if (level != runtime.level() || update == null || subtickSessions.isEmpty()) {
             return false;
         }
-        // While a controlled update is executing, let vanilla's neighbor
-        // updater run nested updates synchronously so operations like piston
-        // moveBlocks keep exact vanilla ordering. Only external mutations
-        // while frozen are queued for later stepping.
-        if (activeStepper != null) {
+        // Top-level controlled updates (scheduled ticks, block events, entity
+        // and block-entity ticks) execute vanilla nested updates synchronously
+        // so operations like piston moveBlocks keep their exact ordering.
+        // Pending external neighbor/shape updates capture their cascades so a
+        // portal break or redstone cascade still advances update-by-update.
+        final RegionUpdateStepper stepper = activeStepper;
+        if (stepper != null) {
+            if (stepper.capturing() && stepper.bounds() != null
+                    && stepper.bounds().contains(update.pos())) {
+                stepper.enqueuePending(update);
+                return true;
+            }
             return false;
         }
         for (SubtickSession session : subtickSessions.values()) {
@@ -792,7 +799,7 @@ public final class RegionTickManager {
                 // Frozen regions only produce live events while an explicit
                 // update is executing through this manager; vanilla server
                 // ticks that merely defer frozen work must not pollute it.
-                if (stepper == null || !stepper.capturing()
+                if (stepper == null || !stepper.executing()
                         || !stepper.regionName().equals(session.regionName())) {
                     continue;
                 }
