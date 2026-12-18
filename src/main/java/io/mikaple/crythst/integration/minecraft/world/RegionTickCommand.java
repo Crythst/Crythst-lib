@@ -9,15 +9,13 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
-import io.mikaple.crythst.api.world.RegionMicroPlan;
-import io.mikaple.crythst.api.world.RegionTickPhase;
 import io.mikaple.crythst.api.world.RegionTickSchedule;
 import io.mikaple.crythst.api.world.WorldRegion;
 import io.mikaple.crythst.integration.minecraft.CommandSuggestions;
-import io.mikaple.crythst.integration.fabric.network.BlockMicroServerNetworking;
 import io.mikaple.crythst.integration.fabric.network.RegionTickSync;
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateEvent;
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
+import io.mikaple.crythst.integration.fabric.network.SubtickServerNetworking;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvent;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickSession;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -26,7 +24,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.permissions.Permissions;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -39,22 +36,16 @@ import java.util.List;
  * /regiontick <region> sprint <ticks>
  * /regiontick <region> sprint stop
  * /regiontick <region> step <ticks>
- * /regiontick <region> step stop
- * /regiontick <region> micro on|off|reset|query
- * /regiontick <region> micro order <entity,block_entity,random,...>
- * /regiontick <region> micro substeps <n>
- * /regiontick <region> micro offset <phase> <substep>
- * /regiontick <region> micro step [count]
+ * /regiontick <region> subtick start|stop|clear|query
+ * /regiontick <region> subtick step [count]
  * /regiontick <region> visualize [on|off]
  * /regiontick <region> query
  * }</pre>
  *
- * <p>The controls are per-region. They do not change the global vanilla tick
- * rate. Micro-timing freezes the region and advances only the phases scheduled
- * for the current sub-tick, which makes it possible to observe and control
- * entity, block-entity and random-tick ordering one slice at a time. The
- * {@code visualize} toggle makes clients draw every entity inside the region
- * as a translucent colored glass block.</p>
+ * <p>Steps are executed immediately and synchronously by the level's
+ * {@link RegionTickManager}; they do not wait for the next vanilla server tick.
+ * Subtick mode is live: it observes the actual work of each controlled step and
+ * keeps only the current live snapshot for clients.</p>
  */
 public final class RegionTickCommand {
     private static final SimpleCommandExceptionType ERROR_UNKNOWN =
@@ -68,9 +59,9 @@ public final class RegionTickCommand {
     private static final SimpleCommandExceptionType ERROR_NOT_FROZEN =
             new SimpleCommandExceptionType(Component.literal(
                     "Region is not frozen; use /regiontick <name> freeze first"));
-    private static final SimpleCommandExceptionType ERROR_MICRO_OFF =
+    private static final SimpleCommandExceptionType ERROR_SUBTICK_OFF =
             new SimpleCommandExceptionType(Component.literal(
-                    "Micro-timing is disabled; use /regiontick <name> micro on first"));
+                    "Subtick is inactive; use /regiontick <name> subtick start first"));
 
     private RegionTickCommand() {
     }
@@ -110,65 +101,22 @@ public final class RegionTickCommand {
                                         .executes(RegionTickCommand::stopSprint)))
                         .then(Commands.literal("step")
                                 .then(Commands.argument("ticks",
-                                                IntegerArgument.integer(1, 1_000_000))
-                                        .executes(RegionTickCommand::step))
+                                                IntegerArgument.integer(1, 1000))
+                                        .executes(RegionTickCommand::step)))
+                        .then(Commands.literal("subtick")
+                                .then(Commands.literal("start")
+                                        .executes(RegionTickCommand::subtickStart))
                                 .then(Commands.literal("stop")
-                                        .executes(RegionTickCommand::stopStep)))
-                        .then(Commands.literal("micro")
-                                .then(Commands.literal("on")
-                                        .executes(RegionTickCommand::microOn))
-                                .then(Commands.literal("off")
-                                        .executes(RegionTickCommand::microOff))
-                                .then(Commands.literal("reset")
-                                        .executes(RegionTickCommand::microReset))
+                                        .executes(RegionTickCommand::subtickStop))
+                                .then(Commands.literal("clear")
+                                        .executes(RegionTickCommand::subtickClear))
                                 .then(Commands.literal("query")
-                                        .executes(RegionTickCommand::microQuery))
-                                .then(Commands.literal("order")
-                                        .then(Commands.argument("phases",
-                                                        StringArgument.greedyString())
-                                                .executes(RegionTickCommand::microOrder)))
-                                .then(Commands.literal("substeps")
-                                        .then(Commands.argument("count",
-                                                        IntegerArgument.integer(
-                                                                1, RegionMicroPlan.MAX_SUBSTEPS))
-                                                .executes(RegionTickCommand::microSubSteps)))
-                                .then(Commands.literal("offset")
-                                        .then(Commands.argument("phase",
-                                                        StringArgument.word())
-                                                .then(Commands.argument("step",
-                                                                IntegerArgument.integer(
-                                                                        0,
-                                                                        RegionMicroPlan.MAX_SUBSTEPS - 1))
-                                                        .executes(RegionTickCommand::microOffset))))
+                                        .executes(RegionTickCommand::subtickQuery))
                                 .then(Commands.literal("step")
                                         .then(Commands.argument("count",
                                                         IntegerArgument.integer(1, 1000))
-                                                .executes(RegionTickCommand::microStep))
-                                        .executes(context -> microStep(context, 1))))
-                        .then(Commands.literal("blockmicro")
-                                .then(Commands.literal("start")
-                                        .executes(RegionTickCommand::blockMicroStart))
-                                .then(Commands.literal("stop")
-                                        .executes(RegionTickCommand::blockMicroStop))
-                                .then(Commands.literal("clear")
-                                        .executes(RegionTickCommand::blockMicroClear))
-                                .then(Commands.literal("query")
-                                        .executes(RegionTickCommand::blockMicroQuery))
-                                .then(Commands.literal("step")
-                                        .then(Commands.argument("count",
-                                                        IntegerArgument.integer(1, 256))
-                                                .executes(RegionTickCommand::blockMicroStep))
-                                        .executes(context -> blockMicroStep(context, 1)))
-                                .then(Commands.literal("back")
-                                        .then(Commands.argument("count",
-                                                        IntegerArgument.integer(1, 256))
-                                                .executes(RegionTickCommand::blockMicroBack))
-                                        .executes(context -> blockMicroStep(context, -1)))
-                                .then(Commands.literal("jump")
-                                        .then(Commands.argument("row",
-                                                        IntegerArgument.integer(
-                                                                0, BlockUpdateRecorder.MAX_ROWS - 1))
-                                                .executes(RegionTickCommand::blockMicroJump))))
+                                                .executes(RegionTickCommand::subtickStep))
+                                        .executes(context -> subtickStep(context, 1))))
                         .then(Commands.literal("visualize")
                                 .then(Commands.literal("on")
                                         .executes(context -> visualize(context, true)))
@@ -191,6 +139,11 @@ public final class RegionTickCommand {
         } else {
             if (!region.enabled()) {
                 throw ERROR_DISABLED.create();
+            }
+            final RegionTickManager manager = runtime.tickManager();
+            if (manager.subtickActive(region.name())) {
+                manager.stopSubtick(region);
+                SubtickServerNetworking.broadcast(runtime.level());
             }
             control.unfreeze();
             activate(runtime, region);
@@ -255,336 +208,123 @@ public final class RegionTickCommand {
     private static int step(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         final WorldRuntime runtime = runtime(context);
-        final WorldRegion region = region(context);
-        if (!region.enabled()) {
-            throw ERROR_DISABLED.create();
-        }
+        final WorldRegion region = enabledRegion(context);
         final RegionTickControl control = runtime.tickControl(region.name());
         if (!control.frozen()) {
             throw ERROR_NOT_FROZEN.create();
         }
         final int ticks = IntegerArgument.getInteger(context, "ticks");
-        control.step(ticks);
-        activate(runtime, region);
+        final RegionTickManager.StepResult result =
+                runtime.tickManager().stepRegionNow(region, ticks);
+        SubtickServerNetworking.broadcast(runtime.level());
         source(context).sendSuccess(() -> Component.literal(
-                "Region " + region.name() + " stepping " + ticks
-                        + " server tick(s) | " + control.describe()), true);
+                "Region " + region.name() + " stepped " + ticks
+                        + " server tick(s) immediately | " + result.summary()), true);
         RegionTickSync.notifyChanged(runtime.level());
         return 1;
     }
 
-    private static int stopStep(CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        final WorldRuntime runtime = runtime(context);
-        final WorldRegion region = region(context);
-        runtime.tickControl(region.name()).stopStep();
-        source(context).sendSuccess(() -> Component.literal(
-                "Stopped region step " + region.name()), true);
-        RegionTickSync.notifyChanged(runtime.level());
-        return 1;
-    }
-
-    private static int blockMicroStart(CommandContext<CommandSourceStack> context)
+    private static int subtickStart(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         final WorldRuntime runtime = runtime(context);
         final WorldRegion region = enabledRegion(context);
-        final ServerLevel level = runtime.level();
-        BlockUpdateRecorder.begin(level, region);
-        BlockMicroServerNetworking.broadcast(level);
+        final RegionTickManager manager = runtime.tickManager();
+        final SubtickSession session = manager.startSubtick(region);
+        activate(runtime, region);
+        SubtickServerNetworking.broadcast(runtime.level());
         source(context).sendSuccess(() -> Component.literal(
-                "Block micro recording started for " + region.name()
-                        + " | region frozen automatically; use step/back/jump; "
-                        + "stop restores the previous freeze"), true);
+                "Subtick live mode started for " + region.name()
+                        + " | region frozen; use subtick step to execute ticks in real time"
+                        + " | frozenOnStop=" + session.unfreezeOnStop()), true);
+        RegionTickSync.notifyChanged(runtime.level());
         return 1;
     }
 
-    private static int blockMicroStop(CommandContext<CommandSourceStack> context)
+    private static int subtickStop(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         final WorldRuntime runtime = runtime(context);
         final WorldRegion region = region(context);
-        final ServerLevel level = runtime.level();
-        BlockUpdateRecorder.stop(level);
-        final BlockUpdateRecorder.Status status = BlockUpdateRecorder.status(level);
-        BlockMicroServerNetworking.broadcast(level);
+        final RegionTickManager manager = runtime.tickManager();
+        final SubtickSession session = manager.stopSubtick(region);
+        SubtickServerNetworking.broadcast(runtime.level());
         source(context).sendSuccess(() -> Component.literal(
-                "Block micro recording stopped for " + region.name()
-                        + " | rows=" + status.totalRows()
-                        + " seen=" + status.seen()
-                        + " stored=" + status.stored()
-                        + " autoFrozenRegion=" + status.autoFrozenRegion()), true);
+                "Subtick live mode stopped for " + region.name()
+                        + (session == null ? " (was inactive)" : "")), true);
+        RegionTickSync.notifyChanged(runtime.level());
         return 1;
     }
 
-    private static int blockMicroClear(CommandContext<CommandSourceStack> context)
+    private static int subtickClear(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         final WorldRuntime runtime = runtime(context);
         final WorldRegion region = region(context);
-        BlockUpdateRecorder.clear(runtime.level());
-        BlockMicroServerNetworking.broadcast(runtime.level());
+        runtime.tickManager().clearSubtick(region);
+        SubtickServerNetworking.broadcast(runtime.level());
         source(context).sendSuccess(() -> Component.literal(
-                "Cleared block micro session for " + region.name()), true);
+                "Cleared live subtick events for " + region.name()), true);
         return 1;
     }
 
-    private static int blockMicroQuery(CommandContext<CommandSourceStack> context)
+    private static int subtickQuery(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         final WorldRuntime runtime = runtime(context);
         final WorldRegion region = region(context);
-        final BlockUpdateRecorder.Status status = BlockUpdateRecorder.status(runtime.level());
+        final RegionTickManager manager = runtime.tickManager();
+        final SubtickSession session = manager.activeSession(region.name());
         source(context).sendSuccess(() -> Component.literal(
-                "Block micro " + region.name()
-                        + " recording=" + status.recording()
-                        + " rows=" + status.totalRows()
-                        + " cursor=" + status.cursor()
-                        + " seen=" + status.seen()
-                        + " stored=" + status.stored()
-                        + " truncatedTicks=" + status.truncatedTickCount()), false);
-        if (!status.sessionActive()) {
+                "Subtick " + region.name()
+                        + (session == null ? " inactive" : " active")
+                        + (session == null ? "" : " step=" + session.step()
+                        + " tick=" + session.gameTime()
+                        + " events=" + session.eventCount()
+                        + " frozen=" + runtime.tickControl(region.name()).frozen())),
+                false);
+        if (session == null) {
             source(context).sendSuccess(() -> Component.literal(
-                    "  no session; use /regiontick " + region.name()
-                            + " blockmicro start"), false);
+                    "  use /regiontick " + region.name() + " subtick start"), false);
             return 1;
         }
-        source(context).sendSuccess(() -> Component.literal(
-                "  current=" + (status.current() == null
-                        ? "none" : status.current().describe())), false);
-        source(context).sendSuccess(() -> Component.literal(
-                "  next=" + (status.next() == null
-                        ? "none" : status.next().describe())), false);
-        source(context).sendSuccess(() -> Component.literal(
-                "  firstTick=" + (status.firstTick() == null ? "none" : status.firstTick())
-                        + " lastTick=" + (status.lastTick() == null ? "none" : status.lastTick())
-                        + " autoFrozenRegion=" + status.autoFrozenRegion()
-                        + " | step/back/jump; stop restores the previous freeze"), false);
-        return 1;
-    }
-
-    private static int blockMicroStep(CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        return blockMicroStep(context, IntegerArgument.getInteger(context, "count"));
-    }
-
-    private static int blockMicroBack(CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        return blockMicroStep(context, -IntegerArgument.getInteger(context, "count"));
-    }
-
-    private static int blockMicroJump(CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        final int row = IntegerArgument.getInteger(context, "row");
-        return blockMicroFeedback(context, BlockUpdateRecorder.jump(
-                runtime(context).level(), row));
-    }
-
-    private static int blockMicroStep(CommandContext<CommandSourceStack> context, int delta)
-            throws CommandSyntaxException {
-        final WorldRuntime runtime = runtime(context);
-        final WorldRegion region = enabledRegion(context);
-        final ServerLevel level = runtime.level();
-        final RegionTickControl control = runtime.tickControl(region.name());
-        final boolean frozen = level.getServer() != null
-                && level.getServer().tickRateManager().isFrozen();
-        if (!frozen && !control.frozen()) {
-            throw new SimpleCommandExceptionType(Component.literal(
-                    "Region " + region.name() + " is not frozen; use /regiontick "
-                            + region.name() + " blockmicro start (auto-freezes) or freeze it first"))
-                    .create();
-        }
-        return blockMicroFeedback(context, BlockUpdateRecorder.step(level, delta));
-    }
-
-    private static int blockMicroFeedback(CommandContext<CommandSourceStack> context,
-                                          BlockUpdateRecorder.StepResult result)
-            throws CommandSyntaxException {
-        if (!result.recording()) {
-            throw new SimpleCommandExceptionType(Component.literal(
-                    "No block micro session; use /regiontick <region> blockmicro start"))
-                    .create();
-        }
-        if (result.event() != null) {
-            final BlockUpdateEvent event = result.event();
+        final List<SubtickEvent> events = session.events();
+        final int shown = Math.min(events.size(), 8);
+        for (int i = Math.max(0, events.size() - shown); i < events.size(); i++) {
+            final SubtickEvent event = events.get(i);
             source(context).sendSuccess(() -> Component.literal(
-                    "Block micro [" + (result.cursor() + 1) + "/" + result.totalRows() + "] "
-                            + event.describe()), false);
-        } else if (result.advancedTick()) {
-            source(context).sendSuccess(() -> Component.literal(
-                    "Block micro: advanced one game tick; run step again to inspect it"), true);
-        } else {
-            source(context).sendSuccess(() -> Component.literal(
-                    "Block micro: cursor " + (result.cursor() < 0 ? "before start" : "at end")
-                            + " (" + result.totalRows() + " rows)"), false);
+                    "  " + event.describe()
+                            + (event.phase().isBlank() ? "" : " [" + event.phase() + "]")
+                            + (event.detail().isBlank() ? "" : " | " + event.detail())),
+                    false);
         }
-        BlockMicroServerNetworking.broadcast(runtime(context).level());
         return 1;
     }
 
-    private static int microOn(CommandContext<CommandSourceStack> context)
+    private static int subtickStep(CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        return subtickStep(context, IntegerArgument.getInteger(context, "count"));
+    }
+
+    private static int subtickStep(CommandContext<CommandSourceStack> context, int count)
             throws CommandSyntaxException {
         final WorldRuntime runtime = runtime(context);
         final WorldRegion region = enabledRegion(context);
         final RegionTickControl control = runtime.tickControl(region.name());
-        if (!control.microEnabled()) {
-            control.enableMicro(RegionMicroPlan.defaults());
+        final RegionTickManager manager = runtime.tickManager();
+        if (!manager.subtickActive(region.name())) {
+            throw ERROR_SUBTICK_OFF.create();
         }
-        // Micro-stepping is only safe while vanilla has stopped ticking the
-        // region; otherwise entities and chunks would advance twice.
-        control.freeze();
-        activate(runtime, region);
-        source(context).sendSuccess(() -> Component.literal(
-                "Region " + region.name() + " micro-timing on (frozen) | "
-                        + control.describe()), true);
-        RegionTickSync.notifyChanged(runtime.level());
-        return 1;
-    }
-
-    private static int microOff(CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        final WorldRuntime runtime = runtime(context);
-        final WorldRegion region = region(context);
-        final RegionTickControl control = runtime.tickControl(region.name());
-        control.disableMicro();
-        if (region.enabled()) {
-            control.unfreeze();
-            activate(runtime, region);
-        }
-        source(context).sendSuccess(() -> Component.literal(
-                "Region " + region.name() + " micro-timing off (unfrozen) | "
-                        + control.describe()), true);
-        RegionTickSync.notifyChanged(runtime.level());
-        return 1;
-    }
-
-    private static int microReset(CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        final WorldRuntime runtime = runtime(context);
-        final WorldRegion region = region(context);
-        final RegionTickControl control = runtime.tickControl(region.name());
-        control.resetMicro();
-        source(context).sendSuccess(() -> Component.literal(
-                "Region " + region.name() + " micro cursor reset | "
-                        + control.describe()), true);
-        RegionTickSync.notifyChanged(runtime.level());
-        return 1;
-    }
-
-    private static int microQuery(CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        final WorldRuntime runtime = runtime(context);
-        final WorldRegion region = region(context);
-        final RegionTickControl control = runtime.tickControl(region.name());
-        source(context).sendSuccess(() -> Component.literal(
-                "Region " + region.name() + " " + control.describe()), false);
-        final RegionMicroPlan plan = control.microPlan();
-        if (plan == null) {
-            source(context).sendSuccess(() -> Component.literal(
-                    "  micro=off (use /regiontick " + region.name() + " micro on)"), false);
-            return 1;
-        }
-        source(context).sendSuccess(() -> Component.literal(
-                "  plan: " + plan.describe()), false);
-        source(context).sendSuccess(() -> Component.literal(
-                "  currentStep=" + control.currentMicroStep()
-                        + " dueNow=" + plan.phasesAt(control.currentMicroStep())), false);
-        return 1;
-    }
-
-    private static int microOrder(CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        final WorldRuntime runtime = runtime(context);
-        final WorldRegion region = enabledRegion(context);
-        final RegionTickControl control = runtime.tickControl(region.name());
-        final List<RegionTickPhase> order = parsePhases(
-                StringArgument.getString(context, "phases"));
-        final RegionMicroPlan plan = control.microEnabled()
-                ? control.microPlan() : RegionMicroPlan.defaults();
-        try {
-            control.enableMicro(plan.withOrder(order));
-        } catch (RuntimeException error) {
-            throw commandError(error);
-        }
-        activate(runtime, region);
-        source(context).sendSuccess(() -> Component.literal(
-                "Region " + region.name() + " micro order=" + order
-                        + " | " + control.describe()), true);
-        RegionTickSync.notifyChanged(runtime.level());
-        return 1;
-    }
-
-    private static int microSubSteps(CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        final WorldRuntime runtime = runtime(context);
-        final WorldRegion region = enabledRegion(context);
-        final RegionTickControl control = runtime.tickControl(region.name());
-        final int count = IntegerArgument.getInteger(context, "count");
-        final RegionMicroPlan plan = control.microEnabled()
-                ? control.microPlan() : RegionMicroPlan.defaults();
-        try {
-            control.enableMicro(plan.withSubSteps(count));
-        } catch (RuntimeException error) {
-            throw commandError(error);
-        }
-        activate(runtime, region);
-        source(context).sendSuccess(() -> Component.literal(
-                "Region " + region.name() + " micro substeps=" + count
-                        + " | " + control.describe()), true);
-        RegionTickSync.notifyChanged(runtime.level());
-        return 1;
-    }
-
-    private static int microOffset(CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        final WorldRuntime runtime = runtime(context);
-        final WorldRegion region = enabledRegion(context);
-        final RegionTickControl control = runtime.tickControl(region.name());
-        final RegionTickPhase phase;
-        try {
-            phase = RegionTickPhase.parse(
-                    StringArgument.getString(context, "phase"));
-        } catch (IllegalArgumentException error) {
-            throw commandError(error);
-        }
-        final int step = IntegerArgument.getInteger(context, "step");
-        final RegionMicroPlan plan = control.microEnabled()
-                ? control.microPlan() : RegionMicroPlan.defaults();
-        try {
-            control.enableMicro(plan.withOffset(phase, step));
-        } catch (RuntimeException error) {
-            throw commandError(error);
-        }
-        activate(runtime, region);
-        source(context).sendSuccess(() -> Component.literal(
-                "Region " + region.name() + " micro " + phase.id() + "=" + step
-                        + " | " + control.describe()), true);
-        RegionTickSync.notifyChanged(runtime.level());
-        return 1;
-    }
-
-    private static int microStep(CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        return microStep(context, IntegerArgument.getInteger(context, "count"));
-    }
-
-    private static int microStep(CommandContext<CommandSourceStack> context, int count)
-            throws CommandSyntaxException {
-        final WorldRuntime runtime = runtime(context);
-        final WorldRegion region = enabledRegion(context);
-        final RegionTickControl control = runtime.tickControl(region.name());
         if (!control.frozen()) {
             throw ERROR_NOT_FROZEN.create();
         }
-        if (!control.microEnabled()) {
-            throw ERROR_MICRO_OFF.create();
-        }
-        RegionMicroExecutor.MicroResult last = null;
-        for (int i = 0; i < count; i++) {
-            last = RegionTickService.microStepNow(runtime, region);
-        }
-        final RegionMicroExecutor.MicroResult result = last;
+        final RegionTickManager.StepResult result =
+                manager.stepRegionNow(region, count);
+        SubtickServerNetworking.broadcast(runtime.level());
         source(context).sendSuccess(() -> Component.literal(
-                "Region " + region.name() + " micro x" + count
-                        + " currentStep=" + control.currentMicroStep()
-                        + (result == null ? "" : " | " + result.summary())
-                        + " | " + control.describe()), true);
+                "Subtick " + region.name() + " x" + count + " | " + result.summary()), true);
+        if (!result.events().isEmpty()) {
+            final SubtickEvent last = result.events().get(result.events().size() - 1);
+            source(context).sendSuccess(() -> Component.literal(
+                    "  last: " + last.describe()
+                            + (last.detail().isBlank() ? "" : " | " + last.detail())), false);
+        }
         RegionTickSync.notifyChanged(runtime.level());
         return count;
     }
@@ -611,41 +351,18 @@ public final class RegionTickCommand {
         return region;
     }
 
-    private static List<RegionTickPhase> parsePhases(String raw)
-            throws CommandSyntaxException {
-        final List<RegionTickPhase> phases = new ArrayList<>();
-        for (String token : raw.split("[,\\s]+")) {
-            if (token.isBlank()) {
-                continue;
-            }
-            try {
-                phases.add(RegionTickPhase.parse(token));
-            } catch (IllegalArgumentException error) {
-                throw new SimpleCommandExceptionType(
-                        Component.literal(error.getMessage())).create();
-            }
-        }
-        if (phases.isEmpty()) {
-            throw new SimpleCommandExceptionType(
-                    Component.literal("Expected at least one phase")).create();
-        }
-        return phases;
-    }
-
-    private static CommandSyntaxException commandError(RuntimeException error) {
-        final String message = error.getMessage() == null
-                ? error.getClass().getSimpleName() : error.getMessage();
-        return new SimpleCommandExceptionType(Component.literal(message)).create();
-    }
-
     private static int query(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         final WorldRuntime runtime = runtime(context);
         final WorldRegion region = region(context);
         final RegionTickControl control = runtime.tickControl(region.name());
         final WorldRuntime.RegionClock clock = runtime.clock(region.name());
+        final SubtickSession session = runtime.tickManager().activeSession(region.name());
         source(context).sendSuccess(() -> Component.literal(
                 "Region " + region.name() + " " + control.describe()), false);
+        source(context).sendSuccess(() -> Component.literal(
+                "  subtick=" + (session == null ? "inactive"
+                        : "active step=" + session.step() + " events=" + session.eventCount())), false);
         source(context).sendSuccess(() -> Component.literal(
                 "  enabled=" + region.enabled()
                         + " auto=" + region.tickSettings().autoTick()

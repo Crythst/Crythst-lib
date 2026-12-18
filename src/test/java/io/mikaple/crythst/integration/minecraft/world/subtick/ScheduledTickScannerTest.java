@@ -1,6 +1,6 @@
-package io.mikaple.crythst.integration.minecraft.world.blockmicro;
+package io.mikaple.crythst.integration.minecraft.world.subtick;
 
-import io.mikaple.crythst.network.blockmicro.BlockMicroPayloads.ScheduledTickView;
+import io.mikaple.crythst.network.subtick.SubtickPayloads.ScheduledTickView;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 

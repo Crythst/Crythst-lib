@@ -34,9 +34,9 @@ class ClientRegionTickCacheTest {
     void looksUpByDimensionAndHonoursXzOnlyBounds() {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         final RegionTickState flat = state("flat", RegionBounds.xzOnly(0, 0, 15, 15),
-                false, 20.0F, 0, 0, 0.0);
+                false, 20.0F, 0, 0.0);
         final RegionTickState cube = state("cube", new RegionBounds(100, 100, 101, 101, 10, 12),
-                false, 20.0F, 0, 0, 0.0);
+                false, 20.0F, 0, 0.0);
 
         assertTrue(cache.apply(full(1L, OVERWORLD, flat, cube), 0L, OVERWORLD));
 
@@ -53,7 +53,7 @@ class ClientRegionTickCacheTest {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         assertTrue(cache.apply(full(1L, OVERWORLD,
                 state("ice", new RegionBounds(0, 0, 1, 1, 0, 1),
-                        true, 20.0F, 0, 0, 5.25)), 0L, OVERWORLD));
+                        true, 20.0F, 0, 5.25)), 0L, OVERWORLD));
 
         assertEquals(5.25, cache.animationTicksAt(OVERWORLD, 0L, 0.5, 0.5, 0.5, 0.0F), DELTA);
         assertEquals(5.25, cache.animationTicksAt(OVERWORLD, 1000L, 0.5, 0.5, 0.5, 0.9F), DELTA);
@@ -65,12 +65,12 @@ class ClientRegionTickCacheTest {
     void rateClockAdvancesAtRateOverVanillaRate() {
         final ClientRegionTickCache slow = new ClientRegionTickCache();
         assertTrue(slow.apply(full(1L, OVERWORLD,
-                state("slow", box(), false, 10.0F, 0, 0, 0.0)), 0L, OVERWORLD));
+                state("slow", box(), false, 10.0F, 0, 0.0)), 0L, OVERWORLD));
         assertEquals(5.0, slow.animationTicksAt(OVERWORLD, 10L, 0.5, 0.5, 0.5, 0.0F), DELTA);
 
         final ClientRegionTickCache fast = new ClientRegionTickCache();
         assertTrue(fast.apply(full(1L, OVERWORLD,
-                state("fast", box(), false, 40.0F, 0, 0, 0.0)), 0L, OVERWORLD));
+                state("fast", box(), false, 40.0F, 0, 0.0)), 0L, OVERWORLD));
         assertEquals(20.0, fast.animationTicksAt(OVERWORLD, 10L, 0.5, 0.5, 0.5, 0.0F), DELTA);
     }
 
@@ -78,7 +78,7 @@ class ClientRegionTickCacheTest {
     void sprintAdvancesOnePerTickThenFallsBackToRate() {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         assertTrue(cache.apply(full(1L, OVERWORLD,
-                state("sprint", box(), false, 5.0F, 4, 0, 0.0)), 0L, OVERWORLD));
+                state("sprint", box(), false, 5.0F, 4, 0.0)), 0L, OVERWORLD));
 
         assertEquals(2.0, cache.animationTicksAt(OVERWORLD, 2L, 0.5, 0.5, 0.5, 0.0F), DELTA);
         assertEquals(4.0, cache.animationTicksAt(OVERWORLD, 4L, 0.5, 0.5, 0.5, 0.0F), DELTA);
@@ -91,35 +91,19 @@ class ClientRegionTickCacheTest {
     }
 
     @Test
-    void frozenStepAdvancesOnePerPredictedStepOnly() {
-        final ClientRegionTickCache cache = new ClientRegionTickCache();
-        assertTrue(cache.apply(full(1L, OVERWORLD,
-                state("step", box(), true, 20.0F, 0, 3, 10.0)), 0L, OVERWORLD));
-
-        assertEquals(12.0, cache.animationTicksAt(OVERWORLD, 2L, 0.5, 0.5, 0.5, 0.0F), DELTA);
-        assertEquals(13.0, cache.animationTicksAt(OVERWORLD, 2L, 0.5, 0.5, 0.5, 1.0F), DELTA);
-        assertEquals(13.0, cache.animationTicksAt(OVERWORLD, 100L, 0.5, 0.5, 0.5, 0.0F), DELTA);
-
-        final ClientRegionAnimationClock clock = cache.clockAt(OVERWORLD, 0.5, 0.5, 0.5);
-        assertNotNull(clock);
-        assertEquals(2, clock.remainingStepTicksAt(1L));
-        assertEquals(0, clock.remainingStepTicksAt(5L));
-    }
-
-    @Test
     void reconcilesToEachPayloadAndRejectsStaleSequences() {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         assertTrue(cache.apply(full(1L, OVERWORLD,
-                state("r", box(), false, 10.0F, 0, 0, 100.0)), 0L, OVERWORLD));
+                state("r", box(), false, 10.0F, 0, 100.0)), 0L, OVERWORLD));
         assertEquals(105.0, cache.animationTicksAt(OVERWORLD, 10L, 0.5, 0.5, 0.5, 0.0F), DELTA);
 
         assertTrue(cache.apply(full(2L, OVERWORLD,
-                state("r", box(), false, 10.0F, 0, 0, 130.0)), 12L, OVERWORLD));
+                state("r", box(), false, 10.0F, 0, 130.0)), 12L, OVERWORLD));
         assertEquals(130.0, cache.animationTicksAt(OVERWORLD, 12L, 0.5, 0.5, 0.5, 0.0F), DELTA);
         assertEquals(132.5, cache.animationTicksAt(OVERWORLD, 17L, 0.5, 0.5, 0.5, 0.0F), DELTA);
 
         assertFalse(cache.apply(full(1L, OVERWORLD,
-                state("r", box(), false, 10.0F, 0, 0, 1.0)), 20L, OVERWORLD));
+                state("r", box(), false, 10.0F, 0, 1.0)), 20L, OVERWORLD));
         assertEquals(2L, cache.lastSequence());
         assertEquals(132.5, cache.animationTicksAt(OVERWORLD, 17L, 0.5, 0.5, 0.5, 0.0F), DELTA);
     }
@@ -128,15 +112,15 @@ class ClientRegionTickCacheTest {
     void rejectsSameSequenceWrongDimensionAndOutOfOrderPayloads() {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         assertTrue(cache.apply(full(5L, OVERWORLD,
-                state("r", box(), true, 20.0F, 0, 0, 0.0)), 0L, OVERWORLD));
+                state("r", box(), true, 20.0F, 0, 0.0)), 0L, OVERWORLD));
 
         assertFalse(cache.apply(full(5L, OVERWORLD,
-                state("r", box(), false, 20.0F, 0, 0, 0.0)), 0L, OVERWORLD));
+                state("r", box(), false, 20.0F, 0, 0.0)), 0L, OVERWORLD));
         assertFalse(cache.apply(full(4L, OVERWORLD,
-                state("r", box(), false, 20.0F, 0, 0, 0.0)), 0L, OVERWORLD));
+                state("r", box(), false, 20.0F, 0, 0.0)), 0L, OVERWORLD));
         // Wrong dimension is rejected before the sequence is consumed.
         assertFalse(cache.apply(full(99L, NETHER,
-                state("n", box(), true, 20.0F, 0, 0, 0.0)), 0L, OVERWORLD));
+                state("n", box(), true, 20.0F, 0, 0.0)), 0L, OVERWORLD));
         assertEquals(5L, cache.lastSequence());
         assertTrue(cache.regionAt(OVERWORLD, 0.5, 0.5, 0.5).isPresent());
     }
@@ -145,10 +129,10 @@ class ClientRegionTickCacheTest {
     void newerSequenceWithOlderGameTimeSnapsInsteadOfExtrapolatingBackwards() {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         assertTrue(cache.apply(new RegionTickStatePayload(1L, true, OVERWORLD, 100L,
-                List.of(state("r", box(), true, 20.0F, 0, 0, 0.0))), 0L, OVERWORLD));
+                List.of(state("r", box(), true, 20.0F, 0, 0.0))), 0L, OVERWORLD));
 
         assertTrue(cache.apply(new RegionTickStatePayload(2L, true, OVERWORLD, 50L,
-                List.of(state("r", box(), true, 20.0F, 0, 0, 10.0))), 5L, OVERWORLD));
+                List.of(state("r", box(), true, 20.0F, 0, 10.0))), 5L, OVERWORLD));
 
         assertEquals(10.0, cache.animationTicksAt(OVERWORLD, 5L, 0.5, 0.5, 0.5, 0.0F), DELTA);
         assertTrue(cache.statusText().contains("timeRegressions=1"), cache.statusText());
@@ -158,17 +142,17 @@ class ClientRegionTickCacheTest {
     void fullSnapshotRemovesMissingRegionsButDeltaDoesNot() {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         assertTrue(cache.apply(full(1L, OVERWORLD,
-                state("a", box(), true, 20.0F, 0, 0, 0.0),
+                state("a", box(), true, 20.0F, 0, 0.0),
                 state("b", new RegionBounds(10, 10, 11, 11, 0, 1),
-                        true, 20.0F, 0, 0, 0.0)), 0L, OVERWORLD));
+                        true, 20.0F, 0, 0.0)), 0L, OVERWORLD));
         assertEquals(2, cache.size());
 
         assertTrue(cache.apply(new RegionTickStatePayload(2L, false, OVERWORLD, 1L,
-                List.of(state("a", box(), true, 20.0F, 0, 0, 1.0))), 1L, OVERWORLD));
+                List.of(state("a", box(), true, 20.0F, 0, 1.0))), 1L, OVERWORLD));
         assertEquals(2, cache.size());
 
         assertTrue(cache.apply(full(3L, OVERWORLD,
-                state("a", box(), true, 20.0F, 0, 0, 2.0)), 2L, OVERWORLD));
+                state("a", box(), true, 20.0F, 0, 2.0)), 2L, OVERWORLD));
         assertEquals(1, cache.size());
         assertTrue(cache.get(OVERWORLD, "b").isEmpty());
     }
@@ -177,11 +161,11 @@ class ClientRegionTickCacheTest {
     void dimensionChangeClearsTheOldDimension() {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         assertTrue(cache.apply(full(1L, OVERWORLD,
-                state("overworld", box(), true, 20.0F, 0, 0, 0.0)), 0L, OVERWORLD));
+                state("overworld", box(), true, 20.0F, 0, 0.0)), 0L, OVERWORLD));
 
         assertTrue(cache.apply(full(2L, NETHER,
                 state("nether", new RegionBounds(0, 0, 1, 1, 0, 1),
-                        true, 20.0F, 0, 0, 0.0)), 0L, NETHER));
+                        true, 20.0F, 0, 0.0)), 0L, NETHER));
 
         assertEquals(NETHER, cache.activeDimension());
         assertEquals(1, cache.size());
@@ -193,7 +177,7 @@ class ClientRegionTickCacheTest {
     void identityPathLeavesVanillaAlone() {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         assertTrue(cache.apply(full(1L, OVERWORLD,
-                state("normal", box(), false, 20.0F, 0, 0, 50.0)), 0L, OVERWORLD));
+                state("normal", box(), false, 20.0F, 0, 50.0)), 0L, OVERWORLD));
 
         assertTrue(Double.isNaN(cache.animationTicksAt(OVERWORLD, 10L, 0.5, 0.5, 0.5, 0.0F)));
         assertTrue(Double.isNaN(cache.animationScaleAt(OVERWORLD, 10L, 0.5, 0.5, 0.5)));
@@ -208,8 +192,7 @@ class ClientRegionTickCacheTest {
     void disabledRegionsAreIgnoredByFreezeAndAnimation() {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         final RegionTickState disabled = new RegionTickState(
-                "disabled", box(), false, true, 5.0F, 0, 0, 10.0, false,
-                false, -1, 0, List.of(), List.of(), "");
+                "disabled", box(), false, true, 5.0F, 0, 10.0, false);
         assertTrue(cache.apply(full(1L, OVERWORLD, disabled), 0L, OVERWORLD));
 
         assertFalse(cache.isFrozenAt(OVERWORLD, 0.5, 0.5, 0.5));
@@ -221,19 +204,18 @@ class ClientRegionTickCacheTest {
     void overlappingFrozenRegionWinsOverSlowerRegion() {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         assertTrue(cache.apply(full(1L, OVERWORLD,
-                state("slow", box(), false, 5.0F, 0, 0, 0.0),
-                state("frozen", box(), true, 20.0F, 0, 0, 20.0)), 0L, OVERWORLD));
+                state("slow", box(), false, 5.0F, 0, 0.0),
+                state("frozen", box(), true, 20.0F, 0, 20.0)), 0L, OVERWORLD));
 
         assertTrue(cache.isFrozenAt(OVERWORLD, 0.5, 0.5, 0.5));
         assertEquals(20.0, cache.animationTicksAt(OVERWORLD, 100L, 0.5, 0.5, 0.5, 0.0F), DELTA);
     }
 
     private static RegionTickState state(String name, RegionBounds bounds, boolean frozen,
-                                         float rate, int sprintTicks, int stepTicks,
+                                         float rate, int sprintTicks,
                                          double animationTicks) {
         return new RegionTickState(name, bounds, true, frozen, rate,
-                sprintTicks, stepTicks, animationTicks, false,
-                false, -1, 0, List.of(), List.of(), "");
+                sprintTicks, animationTicks, false);
     }
 
     private static RegionBounds box() {

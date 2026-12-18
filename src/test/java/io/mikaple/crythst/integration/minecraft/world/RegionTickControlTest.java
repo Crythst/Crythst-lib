@@ -1,40 +1,21 @@
 package io.mikaple.crythst.integration.minecraft.world;
 
-import io.mikaple.crythst.api.world.RegionMicroPlan;
 import io.mikaple.crythst.api.world.RegionTickSettings;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RegionTickControlTest {
     @Test
-    void freezeAndStepAreIndependent() {
+    void freezeIsIndependentFromSprintAndRate() {
         final RegionTickControl control = new RegionTickControl();
         assertFalse(control.frozen());
         control.freeze();
-        control.step(2);
         assertTrue(control.frozen());
-        assertTrue(control.consumeStep());
-        assertTrue(control.consumeStep());
-        assertFalse(control.consumeStep());
-        assertEquals(0, control.stepTicks());
-    }
-
-    @Test
-    void stepTickMarkerIsClearedAfterTheLevelTick() {
-        final RegionTickControl control = new RegionTickControl();
-        control.freeze();
-        control.step(1);
-        assertFalse(control.steppingThisTick());
-        control.beginStepTick();
-        assertTrue(control.steppingThisTick());
-        control.consumeStep();
-        control.endStepTick();
-        assertFalse(control.steppingThisTick());
-        assertEquals(0, control.stepTicks());
+        control.unfreeze();
+        assertFalse(control.frozen());
     }
 
     @Test
@@ -95,28 +76,6 @@ class RegionTickControlTest {
     }
 
     @Test
-    void microStepsAdvanceAndWrapThroughThePlan() {
-        final RegionTickControl control = new RegionTickControl();
-        assertFalse(control.microEnabled());
-        control.enableMicro(RegionMicroPlan.defaults());
-        assertTrue(control.microEnabled());
-        assertEquals(0, control.currentMicroStep());
-        assertEquals(0, control.takeMicroStep());
-        assertEquals(1, control.currentMicroStep());
-        assertEquals(1, control.takeMicroStep());
-        assertEquals(2, control.takeMicroStep());
-        assertEquals(3, control.takeMicroStep());
-        // Cycle wrapped back to the start.
-        assertEquals(0, control.takeMicroStep());
-        assertEquals(5L, control.microCursor());
-        control.resetMicro();
-        assertEquals(0L, control.microCursor());
-        control.disableMicro();
-        assertFalse(control.microEnabled());
-        assertThrows(IllegalStateException.class, control::takeMicroStep);
-    }
-
-    @Test
     void visualizationIsOnByDefaultAndCanBeDisabled() {
         final RegionTickControl control = new RegionTickControl();
         assertTrue(control.visualize());
@@ -124,28 +83,5 @@ class RegionTickControlTest {
         control.visualize(false);
         assertFalse(control.visualize());
         assertTrue(control.describe().contains("visualize=false"));
-    }
-
-    @Test
-    void lastMicroResultIsClearedWhenMicroStateChanges() {
-        final RegionTickControl control = new RegionTickControl();
-        assertEquals("", control.lastMicroResult());
-
-        control.lastMicroResult("summary");
-        assertEquals("summary", control.lastMicroResult());
-        assertTrue(control.describe().contains("lastMicro=summary"));
-
-        control.enableMicro(RegionMicroPlan.defaults());
-        assertEquals("", control.lastMicroResult());
-        control.lastMicroResult(null);
-        assertEquals("", control.lastMicroResult());
-
-        control.lastMicroResult("summary");
-        control.resetMicro();
-        assertEquals("", control.lastMicroResult());
-
-        control.lastMicroResult("summary");
-        control.disableMicro();
-        assertEquals("", control.lastMicroResult());
     }
 }

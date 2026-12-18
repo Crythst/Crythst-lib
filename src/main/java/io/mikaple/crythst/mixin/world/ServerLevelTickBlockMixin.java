@@ -1,8 +1,8 @@
 package io.mikaple.crythst.mixin.world;
 
 import io.mikaple.crythst.integration.minecraft.world.RegionTickHooks;
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateKind;
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickKind;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
@@ -20,7 +20,7 @@ public abstract class ServerLevelTickBlockMixin {
     private void crythst$delayFrozenBlock(BlockPos pos, Block block, CallbackInfo callback) {
         final ServerLevel level = (ServerLevel) (Object) this;
         if (!RegionTickHooks.isFrozen(level, pos)) {
-            BlockUpdateRecorder.recordScheduled(level, BlockUpdateKind.SCHEDULED_BLOCK,
+            SubtickEvents.recordScheduled(level, SubtickKind.SCHEDULED_BLOCK,
                     pos, block);
             return;
         }

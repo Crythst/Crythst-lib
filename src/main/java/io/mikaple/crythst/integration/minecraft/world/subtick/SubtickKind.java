@@ -1,13 +1,15 @@
-package io.mikaple.crythst.integration.minecraft.world.blockmicro;
+package io.mikaple.crythst.integration.minecraft.world.subtick;
 
 /**
- * One category of block-update work observed inside a single game tick.
+ * One category of live work observed inside a controlled region tick.
  *
  * <p>These are the execution points that determine redstone micro-timing:
- * neighbor updates, shape updates and scheduled block/fluid ticks. The recorder
- * only observes them; it never reorders or suppresses vanilla calls.</p>
+ * neighbour updates, shape updates, scheduled block/fluid ticks and the other
+ * level events a region can perform. Subtick observation is live: events are
+ * reported while the manager actually executes a tick, not replayed from a
+ * recorded history.</p>
  */
-public enum BlockUpdateKind {
+public enum SubtickKind {
     /** A neighbour update issued by {@code CollectingNeighborUpdater}. */
     NEIGHBOR("neighbor"),
     /** A shape update issued by {@code CollectingNeighborUpdater}. */
@@ -31,7 +33,7 @@ public enum BlockUpdateKind {
 
     private final String id;
 
-    BlockUpdateKind(String id) {
+    SubtickKind(String id) {
         this.id = id;
     }
 

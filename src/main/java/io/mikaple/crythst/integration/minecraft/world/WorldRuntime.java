@@ -30,12 +30,23 @@ public final class WorldRuntime {
     private static final Map<ServerLevel, WorldRuntime> CACHE = new IdentityHashMap<>();
 
     private final ServerLevel level;
+    private final RegionTickManager tickManager;
     private final Map<String, RegionClock> clocks = new HashMap<>();
-    private final Map<String, RegionTickControl> tickControls = new HashMap<>();
     private RegionStore store;
 
     private WorldRuntime(ServerLevel level) {
         this.level = level;
+        this.tickManager = new RegionTickManager(this);
+    }
+
+    /** Returns the cached runtime for a live level without creating one. */
+    public static WorldRuntime getIfPresent(ServerLevel level) {
+        if (level == null) {
+            return null;
+        }
+        synchronized (CACHE) {
+            return CACHE.get(level);
+        }
     }
 
     /** Returns the runtime for a live server level. */
@@ -52,13 +63,19 @@ public final class WorldRuntime {
             return;
         }
         synchronized (CACHE) {
-            CACHE.remove(level);
+            final WorldRuntime removed = CACHE.remove(level);
+            if (removed != null) {
+                removed.tickManager.clear();
+            }
         }
     }
 
     /** Drops every cached facade, for example on server stop. */
     public static void clearCache() {
         synchronized (CACHE) {
+            for (WorldRuntime value : CACHE.values()) {
+                value.tickManager.clear();
+            }
             CACHE.clear();
         }
     }
@@ -89,7 +106,7 @@ public final class WorldRuntime {
         requireSameDimension(region);
         final WorldRegion created = store().create(region);
         clocks.put(created.name(), RegionClock.UNSEEN);
-        tickControls.put(created.name(), new RegionTickControl());
+        tickManager.put(created);
         return created;
     }
 
@@ -103,7 +120,7 @@ public final class WorldRuntime {
         requireSameDimension(region);
         store().put(region);
         clocks.putIfAbsent(region.name(), RegionClock.UNSEEN);
-        tickControls.putIfAbsent(region.name(), new RegionTickControl());
+        tickManager.put(region);
         return region;
     }
 
@@ -111,7 +128,7 @@ public final class WorldRuntime {
         final boolean removed = store().remove(name);
         if (removed) {
             clocks.remove(name);
-            tickControls.remove(name);
+            tickManager.remove(name);
         }
         return removed;
     }
@@ -162,49 +179,31 @@ public final class WorldRuntime {
         return editor().paste(snapshot, targetMin);
     }
 
+    /** Owns region tick controls and immediate ticking/subtick stepping. */
+    public RegionTickManager tickManager() {
+        return tickManager;
+    }
+
     /** Per-region {@code /tick}-style controls. */
     public RegionTickControl tickControl(String name) {
-        Objects.requireNonNull(name, "name");
-        return tickControls.computeIfAbsent(name, ignored -> new RegionTickControl());
+        return tickManager.control(name);
     }
 
     /** Whether a block position belongs to an enabled frozen region. */
     public boolean isFrozenAt(int x, int y, int z) {
-        for (WorldRegion region : regions()) {
-            if (!region.enabled()) {
-                continue;
-            }
-            final RegionTickControl control = tickControls.get(region.name());
-            if (control != null && (control.frozen() || control.suspendedThisTick())
-                    && !control.steppingThisTick()
-                    && region.bounds().contains(x, y, z)) {
-                return true;
-            }
-        }
-        return false;
+        return tickManager.isFrozenAt(x, y, z);
     }
 
     /** Whether a chunk column belongs to an enabled frozen region. */
     public boolean isFrozenChunk(int chunkX, int chunkZ) {
-        for (WorldRegion region : regions()) {
-            if (!region.enabled()) {
-                continue;
-            }
-            final RegionTickControl control = tickControls.get(region.name());
-            if (control != null && (control.frozen() || control.suspendedThisTick())
-                    && !control.steppingThisTick()
-                    && region.bounds().containsChunk(chunkX, chunkZ)) {
-                return true;
-            }
-        }
-        return false;
+        return tickManager.isFrozenChunk(chunkX, chunkZ);
     }
 
     /** Explicitly ticks one region now, ignoring its automatic interval. */
     public RegionTickService.TickResult tickNow(String name) {
         final WorldRegion region = region(name).orElseThrow(
                 () -> new IllegalArgumentException("unknown region: " + name));
-        return RegionTickService.tickNow(this, region);
+        return tickManager.tickNow(region, RegionTickService.randomTickSpeed(level));
     }
 
     RegionClock clock(String regionName) {

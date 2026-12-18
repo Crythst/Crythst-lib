@@ -1,6 +1,6 @@
 package io.mikaple.crythst.mixin.world;
 
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import net.minecraft.world.level.block.entity.TickingBlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,7 +17,7 @@ public abstract class RebindableTickingBlockEntityWrapperMixin {
     @Inject(method = "tick", at = @At("HEAD"))
     private void crythst$recordBlockEntityTick(CallbackInfo callback) {
         if ((Object) this instanceof TickingBlockEntity ticker) {
-            BlockUpdateRecorder.recordBlockEntityTick(ticker.getPos(), ticker.getType());
+            SubtickEvents.recordBlockEntityTick(ticker.getPos(), ticker.getType());
         }
     }
 }

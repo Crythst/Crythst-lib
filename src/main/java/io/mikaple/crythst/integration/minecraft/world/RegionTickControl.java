@@ -1,6 +1,5 @@
 package io.mikaple.crythst.integration.minecraft.world;
 
-import io.mikaple.crythst.api.world.RegionMicroPlan;
 import io.mikaple.crythst.api.world.RegionTickSettings;
 
 import java.util.Objects;
@@ -23,13 +22,8 @@ public final class RegionTickControl {
     private boolean frozen;
     private float rate = DEFAULT_RATE;
     private int sprintTicks;
-    private int stepTicks;
-    private boolean steppingThisTick;
     private boolean suspendedThisTick;
     private double rateAccumulator;
-    private RegionMicroPlan microPlan;
-    private long microCursor;
-    private String lastMicroResult = "";
     private boolean visualize = true;
 
     public boolean frozen() {
@@ -83,24 +77,6 @@ public final class RegionTickControl {
         return true;
     }
 
-    public int stepTicks() {
-        return stepTicks;
-    }
-
-    /** Marks the current server tick as an explicit frozen step tick. */
-    public void beginStepTick() {
-        steppingThisTick = true;
-    }
-
-    /** Clears the explicit frozen step marker after the level tick. */
-    public void endStepTick() {
-        steppingThisTick = false;
-    }
-
-    public boolean steppingThisTick() {
-        return steppingThisTick;
-    }
-
     /**
      * Gate for a normal, unfrozen server tick. A rate of 20 lets every tick
      * through; lower rates suspend a deterministic fraction of ticks so the
@@ -131,27 +107,6 @@ public final class RegionTickControl {
         suspendedThisTick = false;
     }
 
-    /** Requests {@code ticks} region passes while frozen. */
-    public void step(int ticks) {
-        if (ticks < 1) {
-            throw new IllegalArgumentException("step ticks must be at least 1");
-        }
-        stepTicks = ticks;
-    }
-
-    public void stopStep() {
-        stepTicks = 0;
-    }
-
-    /** Consumes one step tick; returns whether the tick was executed. */
-    public boolean consumeStep() {
-        if (stepTicks <= 0) {
-            return false;
-        }
-        stepTicks--;
-        return true;
-    }
-
     /**
      * Converts the configured tick rate into a region-pass interval.
      *
@@ -176,70 +131,6 @@ public final class RegionTickControl {
                 .withMaxChunksPerTick(Integer.MAX_VALUE);
     }
 
-    /** Whether a micro-timing plan is currently active. */
-    public boolean microEnabled() {
-        return microPlan != null;
-    }
-
-    /** Active micro plan, or {@code null} when the region uses a normal pass. */
-    public RegionMicroPlan microPlan() {
-        return microPlan;
-    }
-
-    /** Enables micro-timing with the given plan. */
-    public void enableMicro(RegionMicroPlan plan) {
-        microPlan = Objects.requireNonNull(plan, "plan");
-        lastMicroResult = "";
-    }
-
-    /** Disables micro-timing; the next normal pass resumes. */
-    public void disableMicro() {
-        microPlan = null;
-        lastMicroResult = "";
-    }
-
-    /** Resets the micro-step cursor to zero without changing the plan. */
-    public void resetMicro() {
-        microCursor = 0L;
-        lastMicroResult = "";
-    }
-
-    /** Summary of the last executed micro-step, or an empty string when none ran. */
-    public String lastMicroResult() {
-        return lastMicroResult;
-    }
-
-    /** Records the summary of the last executed micro-step. */
-    public void lastMicroResult(String value) {
-        lastMicroResult = value == null ? "" : value;
-    }
-
-    /** Absolute micro-step counter. */
-    public long microCursor() {
-        return microCursor;
-    }
-
-    /** Current micro-step, reduced modulo the plan cycle. */
-    public int currentMicroStep() {
-        final RegionMicroPlan plan = microPlan;
-        return plan == null ? 0 : (int) Math.floorMod(microCursor, plan.subSteps());
-    }
-
-    /**
-     * Returns the current micro-step and advances the cursor by one.
-     *
-     * @throws IllegalStateException when micro-timing is not enabled
-     */
-    public int takeMicroStep() {
-        final RegionMicroPlan plan = microPlan;
-        if (plan == null) {
-            throw new IllegalStateException("micro-timing is not enabled");
-        }
-        final int step = (int) Math.floorMod(microCursor, plan.subSteps());
-        microCursor++;
-        return step;
-    }
-
     /** Whether this region's entities are drawn as colored glass blocks. On by default. */
     public boolean visualize() {
         return visualize;
@@ -255,11 +146,6 @@ public final class RegionTickControl {
         return "freeze=" + frozen
                 + " rate=" + String.format(java.util.Locale.ROOT, "%.2f", rate)
                 + " sprintTicks=" + sprintTicks
-                + " stepTicks=" + stepTicks
-                + " micro=" + (microPlan == null
-                ? "off"
-                : ("step=" + currentMicroStep() + " " + microPlan.describe()))
-                + " lastMicro=" + (lastMicroResult.isEmpty() ? "none" : lastMicroResult)
                 + " visualize=" + visualize;
     }
 }

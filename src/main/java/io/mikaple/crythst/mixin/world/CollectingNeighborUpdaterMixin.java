@@ -1,7 +1,7 @@
 package io.mikaple.crythst.mixin.world;
 
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateKind;
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickKind;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -35,7 +35,8 @@ public abstract class CollectingNeighborUpdaterMixin {
             at = @At("HEAD"))
     private void crythst$recordNeighbor(BlockPos pos, Block block,
                                         Orientation orientation, CallbackInfo callback) {
-        BlockUpdateRecorder.record(level, BlockUpdateKind.NEIGHBOR, pos, null, block);
+        SubtickEvents.record(level, SubtickKind.NEIGHBOR, pos, null, block,
+                "neighbor", 0, "orientation=" + orientation);
     }
 
     @Inject(method = "neighborChanged(Lnet/minecraft/world/level/block/state/BlockState;"
@@ -46,14 +47,16 @@ public abstract class CollectingNeighborUpdaterMixin {
     private void crythst$recordNeighborState(BlockState state, BlockPos pos, Block block,
                                              Orientation orientation, boolean movedByPiston,
                                              CallbackInfo callback) {
-        BlockUpdateRecorder.record(level, BlockUpdateKind.NEIGHBOR, pos, null, block);
+        SubtickEvents.record(level, SubtickKind.NEIGHBOR, pos, null, block,
+                "neighbor", 0, "orientation=" + orientation);
     }
 
     @Inject(method = "shapeUpdate", at = @At("HEAD"))
     private void crythst$recordShape(Direction direction, BlockState state, BlockPos pos,
                                      BlockPos neighborPos, int flags, int depth,
                                      CallbackInfo callback) {
-        BlockUpdateRecorder.record(level, BlockUpdateKind.SHAPE, pos, neighborPos,
-                state.getBlock());
+        SubtickEvents.record(level, SubtickKind.SHAPE, pos, neighborPos,
+                state.getBlock(), "shape", depth,
+                "flags=" + flags + " direction=" + direction);
     }
 }

@@ -1,4 +1,4 @@
-package io.mikaple.crythst.integration.minecraft.world.blockmicro;
+package io.mikaple.crythst.integration.minecraft.world.subtick;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -9,10 +9,11 @@ import net.minecraft.world.level.material.Fluid;
 import java.util.Objects;
 
 /**
- * One observed block update, in vanilla execution order.
+ * One live block-update/subtick event observed while the manager executed a
+ * region tick.
  *
- * @param gameTime level game time of the tick that produced it
- * @param sequence zero-based order within that tick
+ * @param gameTime level game time (or controlled virtual tick) of the step
+ * @param sequence zero-based order within that step
  * @param kind     update category
  * @param pos      position being updated
  * @param source   related neighbour position for shape updates, otherwise null
@@ -21,10 +22,10 @@ import java.util.Objects;
  * @param depth    recursion depth for updates that carry one, otherwise 0
  * @param detail   compact kind-specific metadata, never null
  */
-public record BlockUpdateEvent(long gameTime, int sequence, BlockUpdateKind kind,
-                               BlockPos pos, BlockPos source, Object subject,
-                               String phase, int depth, String detail) {
-    public BlockUpdateEvent {
+public record SubtickEvent(long gameTime, int sequence, SubtickKind kind,
+                           BlockPos pos, BlockPos source, Object subject,
+                           String phase, int depth, String detail) {
+    public SubtickEvent {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(pos, "pos");
         phase = phase == null || phase.isEmpty() ? kind.phaseId() : phase;
@@ -32,12 +33,12 @@ public record BlockUpdateEvent(long gameTime, int sequence, BlockUpdateKind kind
     }
 
     /** Convenience constructor using the kind's phase and no extra metadata. */
-    public BlockUpdateEvent(long gameTime, int sequence, BlockUpdateKind kind,
-                            BlockPos pos, BlockPos source, Object subject) {
+    public SubtickEvent(long gameTime, int sequence, SubtickKind kind,
+                        BlockPos pos, BlockPos source, Object subject) {
         this(gameTime, sequence, kind, pos, source, subject, kind.phaseId(), 0, "");
     }
 
-    /** Registry id of the subject for command feedback. */
+    /** Registry id of the subject for command feedback and client labels. */
     public String subjectId() {
         if (subject instanceof Block block) {
             return BuiltInRegistries.BLOCK.getKey(block).toString();

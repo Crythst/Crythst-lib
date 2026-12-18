@@ -96,8 +96,7 @@ public final class ClientRegionTickCache {
                     state,
                     clientGameTime,
                     state.animationTicks(),
-                    state.sprintTicks(),
-                    state.stepTicks()));
+                    state.sprintTicks()));
         }
 
         revision++;
@@ -148,16 +147,6 @@ public final class ClientRegionTickCache {
             states.add(entry.state);
         }
         return List.copyOf(states);
-    }
-
-    /** Whether any cached region has sub-tick micro timing enabled. */
-    public synchronized boolean hasMicroRegions() {
-        for (Entry entry : entries.values()) {
-            if (entry.state.microEnabled()) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** Returns the authoritative state for a named region, if present. */
@@ -307,8 +296,7 @@ public final class ClientRegionTickCache {
             return null;
         }
         return new ClientRegionAnimationClock(entry.state, entry.anchorAnimationTicks,
-                entry.anchorClientGameTime, entry.remainingSprintTicks,
-                entry.remainingStepTicks);
+                entry.anchorClientGameTime, entry.remainingSprintTicks);
     }
 
     /** Diagnostic text for debug overlays/commands. */
@@ -353,7 +341,7 @@ public final class ClientRegionTickCache {
         if (!state.enabled()) {
             return true;
         }
-        if (state.frozen() || state.sprintTicks() > 0 || state.stepTicks() > 0) {
+        if (state.frozen() || state.sprintTicks() > 0) {
             return false;
         }
         return Math.abs(state.rate() - VANILLA_RATE) <= RATE_SCALE_EPSILON;
@@ -362,8 +350,7 @@ public final class ClientRegionTickCache {
     /** Shared deterministic prediction formula. */
     static double predict(RegionTickState state, double anchorAnimationTicks,
                           long anchorClientGameTime, long clientGameTime,
-                          float partialTick, int remainingSprintTicks,
-                          int remainingStepTicks) {
+                          float partialTick, int remainingSprintTicks) {
         if (!state.enabled()) {
             return anchorAnimationTicks;
         }
@@ -372,9 +359,6 @@ public final class ClientRegionTickCache {
         if (state.frozen()) {
             if (remainingSprintTicks > 0) {
                 return anchorAnimationTicks + Math.min(elapsed, remainingSprintTicks);
-            }
-            if (remainingStepTicks > 0) {
-                return anchorAnimationTicks + Math.min(elapsed, remainingStepTicks);
             }
             return anchorAnimationTicks;
         }
@@ -388,20 +372,13 @@ public final class ClientRegionTickCache {
 
     /** Animation ticks per client tick at a current time. */
     static double scale(RegionTickState state, long anchorClientGameTime,
-                        long clientGameTime, int remainingSprintTicks,
-                        int remainingStepTicks) {
+                        long clientGameTime, int remainingSprintTicks) {
         if (!state.enabled()) {
             return Double.NaN;
         }
         final double elapsed = Math.max(0L, clientGameTime - anchorClientGameTime);
         if (state.frozen()) {
-            if (remainingSprintTicks > 0) {
-                return elapsed < remainingSprintTicks ? 1.0 : 0.0;
-            }
-            if (remainingStepTicks > 0) {
-                return elapsed < remainingStepTicks ? 1.0 : 0.0;
-            }
-            return 0.0;
+            return remainingSprintTicks > 0 && elapsed < remainingSprintTicks ? 1.0 : 0.0;
         }
         if (remainingSprintTicks > 0 && elapsed < remainingSprintTicks) {
             return 1.0;
@@ -453,27 +430,24 @@ public final class ClientRegionTickCache {
         private final long anchorClientGameTime;
         private final double anchorAnimationTicks;
         private final int remainingSprintTicks;
-        private final int remainingStepTicks;
 
         private Entry(RegionKey key, RegionTickState state, long anchorClientGameTime,
-                      double anchorAnimationTicks,
-                      int remainingSprintTicks, int remainingStepTicks) {
+                      double anchorAnimationTicks, int remainingSprintTicks) {
             this.key = key;
             this.state = state;
             this.anchorClientGameTime = anchorClientGameTime;
             this.anchorAnimationTicks = anchorAnimationTicks;
             this.remainingSprintTicks = remainingSprintTicks;
-            this.remainingStepTicks = remainingStepTicks;
         }
 
         private double animationTicks(long clientGameTime, float partialTick) {
             return predict(state, anchorAnimationTicks, anchorClientGameTime,
-                    clientGameTime, partialTick, remainingSprintTicks, remainingStepTicks);
+                    clientGameTime, partialTick, remainingSprintTicks);
         }
 
         private double animationScale(long clientGameTime) {
             return scale(state, anchorClientGameTime, clientGameTime,
-                    remainingSprintTicks, remainingStepTicks);
+                    remainingSprintTicks);
         }
     }
 }

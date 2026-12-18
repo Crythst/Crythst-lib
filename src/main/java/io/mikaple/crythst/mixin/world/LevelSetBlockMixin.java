@@ -1,6 +1,6 @@
 package io.mikaple.crythst.mixin.world;
 
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -29,7 +29,7 @@ public abstract class LevelSetBlockMixin {
             return;
         }
         if ((Object) this instanceof ServerLevel level) {
-            BlockUpdateRecorder.recordSetBlock(level, pos, state, flags);
+            SubtickEvents.recordSetBlock(level, pos, state, flags);
         }
     }
 }

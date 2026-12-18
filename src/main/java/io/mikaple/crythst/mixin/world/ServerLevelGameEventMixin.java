@@ -1,6 +1,6 @@
 package io.mikaple.crythst.mixin.world;
 
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.gameevent.GameEvent;
@@ -25,6 +25,6 @@ public abstract class ServerLevelGameEventMixin {
             at = @At("HEAD"))
     private void crythst$recordGameEvent(Holder<GameEvent> event, Vec3 pos,
                                          GameEvent.Context context, CallbackInfo callback) {
-        BlockUpdateRecorder.recordGameEvent((ServerLevel) (Object) this, event, pos);
+        SubtickEvents.recordGameEvent((ServerLevel) (Object) this, event, pos);
     }
 }

@@ -1,10 +1,9 @@
 package io.mikaple.crythst.mixin.client;
 
-import io.mikaple.crythst.client.blockmicro.BlockMicroClientState;
-import io.mikaple.crythst.client.blockmicro.BlockMicroMarkerOverlay;
-import io.mikaple.crythst.client.blockmicro.ScheduledTickOverlay;
+import io.mikaple.crythst.client.subtick.SubtickClientState;
+import io.mikaple.crythst.client.subtick.SubtickMarkerOverlay;
+import io.mikaple.crythst.client.subtick.ScheduledTickOverlay;
 import io.mikaple.crythst.client.region.ClientRegionTickCache;
-import io.mikaple.crythst.client.region.RegionMicroOverlay;
 import io.mikaple.crythst.integration.fabric.client.CrythstDebugEntries;
 import io.mikaple.crythst.integration.fabric.client.CrythstPhysicsDebugRenderer;
 import io.mikaple.crythst.integration.fabric.client.PlayerObbDebugRenderer;
@@ -42,12 +41,9 @@ public abstract class DebugRendererMixin {
         // visualization enabled by command, which happens after the renderer
         // list was built.
         this.renderers.add(new RegionGlassVisualizer());
-        // Always present: the micro overlay early-outs unless the synced state
-        // says a region has micro timing enabled, which may change later.
-        this.renderers.add(new RegionMicroOverlay());
-        // Always present: both block-micro overlays early-out cheaply until a
-        // timeline or scheduled-tick snapshot arrives from the server.
-        this.renderers.add(new BlockMicroMarkerOverlay());
+        // Always present: both subtick overlays early-out cheaply until a
+        // live event or scheduled-tick snapshot arrives from the server.
+        this.renderers.add(new SubtickMarkerOverlay());
         this.renderers.add(new ScheduledTickOverlay());
         if (minecraft.debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES)) {
             this.renderers.add(new PlayerObbDebugRenderer());
@@ -69,16 +65,12 @@ public abstract class DebugRendererMixin {
                 && !crythst$hasRenderer(RegionGlassVisualizer.class)) {
             this.renderers.add(new RegionGlassVisualizer());
         }
-        if (ClientRegionTickCache.INSTANCE.hasMicroRegions()
-                && !crythst$hasRenderer(RegionMicroOverlay.class)) {
-            this.renderers.add(new RegionMicroOverlay());
+        if (!SubtickClientState.events().isEmpty()
+                && !crythst$hasRenderer(SubtickMarkerOverlay.class)) {
+            this.renderers.add(new SubtickMarkerOverlay());
         }
-        if (!BlockMicroClientState.rows().isEmpty()
-                && !crythst$hasRenderer(BlockMicroMarkerOverlay.class)) {
-            this.renderers.add(new BlockMicroMarkerOverlay());
-        }
-        if (BlockMicroClientState.showScheduled()
-                && !BlockMicroClientState.scheduledTicks().isEmpty()
+        if (SubtickClientState.showScheduled()
+                && !SubtickClientState.scheduledTicks().isEmpty()
                 && !crythst$hasRenderer(ScheduledTickOverlay.class)) {
             this.renderers.add(new ScheduledTickOverlay());
         }

@@ -1,0 +1,122 @@
+package io.mikaple.crythst.integration.minecraft.world.subtick;
+
+import io.mikaple.crythst.api.world.RegionBounds;
+import net.minecraft.core.BlockPos;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Live subtick state for one region.
+ *
+ * <p>There is intentionally no history or cursor: {@link #beginStep} replaces
+ * the previous live event list with the work of the step that is about to run,
+ * and hooks append events as the manager actually executes it. The client
+ * always displays the current snapshot.</p>
+ */
+public final class SubtickSession {
+    private final String regionName;
+    private final boolean unfreezeOnStop;
+    private RegionBounds bounds;
+    private boolean active = true;
+    private long step;
+    private long gameTime;
+    private int nextSequence;
+    private long revision;
+    private List<SubtickEvent> events = new ArrayList<>();
+    private String lastSummary = "";
+
+    public SubtickSession(String regionName, RegionBounds bounds, boolean unfreezeOnStop) {
+        this.regionName = Objects.requireNonNull(regionName, "regionName");
+        this.bounds = Objects.requireNonNull(bounds, "bounds");
+        this.unfreezeOnStop = unfreezeOnStop;
+    }
+
+    public String regionName() {
+        return regionName;
+    }
+
+    public boolean unfreezeOnStop() {
+        return unfreezeOnStop;
+    }
+
+    public RegionBounds bounds() {
+        return bounds;
+    }
+
+    public void bounds(RegionBounds bounds) {
+        this.bounds = Objects.requireNonNull(bounds, "bounds");
+    }
+
+    public boolean active() {
+        return active;
+    }
+
+    public void deactivate() {
+        active = false;
+        revision++;
+    }
+
+    public long step() {
+        return step;
+    }
+
+    public long gameTime() {
+        return gameTime;
+    }
+
+    public void gameTime(long value) {
+        this.gameTime = value;
+    }
+
+    public long revision() {
+        return revision;
+    }
+
+    public String lastSummary() {
+        return lastSummary;
+    }
+
+    /** Begins a fresh live snapshot for the next controlled step/tick. */
+    public void beginStep(long gameTime, int stepCount) {
+        this.gameTime = gameTime;
+        this.step += Math.max(1, stepCount);
+        this.nextSequence = 0;
+        this.events = new ArrayList<>();
+        this.revision++;
+    }
+
+    /** Clears the currently displayed live events without stopping the session. */
+    public void clearEvents() {
+        this.nextSequence = 0;
+        this.events = new ArrayList<>();
+        this.lastSummary = "";
+        this.revision++;
+    }
+
+    /** Records one event if it belongs to this region. */
+    public boolean record(SubtickKind kind, BlockPos pos, BlockPos source, Object subject,
+                          String phase, int depth, String detail) {
+        if (!active || pos == null || !bounds.contains(pos)) {
+            return false;
+        }
+        events.add(new SubtickEvent(gameTime, nextSequence++, kind, pos, source, subject,
+                phase, depth, detail));
+        revision++;
+        return true;
+    }
+
+    public void lastSummary(String summary) {
+        this.lastSummary = summary == null ? "" : summary;
+    }
+
+    /** Immutable snapshot of the current live step. */
+    public List<SubtickEvent> events() {
+        return List.copyOf(events);
+    }
+
+    public int eventCount() {
+        return events.size();
+    }
+}

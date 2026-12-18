@@ -6,7 +6,9 @@ import io.mikaple.crythst.api.module.CrythstModules;
 import io.mikaple.crythst.api.world.WorldRegion;
 import io.mikaple.crythst.integration.minecraft.RegionGlassMarker;
 import io.mikaple.crythst.mixin.BlockDisplayInvoker;
+import io.mikaple.crythst.mixin.DisplayInvoker;
 import io.mikaple.crythst.network.region.RegionTickStatePayload;
+import com.mojang.math.Transformation;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -31,6 +33,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * Spawns vanilla-visible stained-glass marker entities for visualized regions.
@@ -55,6 +59,9 @@ public final class RegionGlassMarkerService {
     /** Hard cap on live marker entities per level. */
     public static final int MAX_MARKERS_PER_LEVEL = 1024;
 
+    private static final Transformation CENTERED_BLOCK = new Transformation(
+            new Vector3f(-0.5F, -0.5F, -0.5F), new Quaternionf(),
+            new Vector3f(1.0F), new Quaternionf());
     private static final AtomicBoolean REGISTERED = new AtomicBoolean();
     private static final Map<ServerLevel, LevelState> LEVELS = new IdentityHashMap<>();
 
@@ -176,6 +183,7 @@ public final class RegionGlassMarkerService {
         }
         ((BlockDisplayInvoker) (Object) display).crythst$setBlockState(
                 Blocks.STAINED_GLASS.pick(desired.color()).defaultBlockState());
+        ((DisplayInvoker) (Object) display).crythst$setTransformation(CENTERED_BLOCK);
         position(display, desired.source());
         display.setNoGravity(true);
         display.setSilent(true);

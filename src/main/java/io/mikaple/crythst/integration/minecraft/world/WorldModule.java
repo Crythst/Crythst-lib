@@ -47,7 +47,7 @@ public final class WorldModule {
 
         RegionTickService.register();
         RegionGlassMarkerService.register();
-        io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder
+        io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents
                 .register();
 
         ServerLevelEvents.LOAD.register((server, level) -> {

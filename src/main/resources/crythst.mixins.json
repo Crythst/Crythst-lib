@@ -45,6 +45,7 @@
     "world.ServerLevelTickNonPassengerMixin",
     "world.ServerLevelTickFluidMixin",
     "world.ServerLevelTickBlockMixin",
+    "world.ServerLevelTickInvoker",
     "playerevent.AbstractContainerMenuClickMixin",
     "playerevent.AnimalBreedMixin",
     "playerevent.CommandsCommandMixin",

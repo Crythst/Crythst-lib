@@ -1,8 +1,8 @@
-package io.mikaple.crythst.integration.minecraft.world.blockmicro;
+package io.mikaple.crythst.integration.minecraft.world.subtick;
 
 import io.mikaple.crythst.api.world.RegionBounds;
 import io.mikaple.crythst.mixin.LevelTicksAccessor;
-import io.mikaple.crythst.network.blockmicro.BlockMicroPayloads.ScheduledTickView;
+import io.mikaple.crythst.network.subtick.SubtickPayloads.ScheduledTickView;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
@@ -19,9 +19,8 @@ import java.util.List;
  * Read-only scanner for pending scheduled block and fluid ticks in a region.
  *
  * <p>Vanilla keeps each tick queue in per-chunk containers. The scanner peeks
- * at those containers without polling them, so the observed queue and the
- * vanilla execution order are unchanged. Only ticks strictly in the future are
- * returned; the currently-draining tick belongs to the timeline instead.</p>
+ * at those containers without polling them, so the pending preview stays
+ * side-effect free. It is refreshed live while a subtick session is active.</p>
  */
 public final class ScheduledTickScanner {
     /** Stable ordering used for both the wire view and tests. */

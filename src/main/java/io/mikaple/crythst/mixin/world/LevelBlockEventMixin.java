@@ -1,6 +1,6 @@
 package io.mikaple.crythst.mixin.world;
 
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -23,7 +23,7 @@ public abstract class LevelBlockEventMixin {
     private void crythst$recordBlockEvent(BlockPos pos, Block block, int id, int param,
                                           CallbackInfo callback) {
         if ((Object) this instanceof ServerLevel level) {
-            BlockUpdateRecorder.recordBlockEvent(level, pos, block, id, param);
+            SubtickEvents.recordBlockEvent(level, pos, block, id, param);
         }
     }
 }

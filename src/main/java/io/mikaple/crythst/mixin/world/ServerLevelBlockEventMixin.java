@@ -1,6 +1,6 @@
 package io.mikaple.crythst.mixin.world;
 
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockEventData;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,7 +21,7 @@ public abstract class ServerLevelBlockEventMixin {
     @Inject(method = "doBlockEvent", at = @At("HEAD"))
     private void crythst$recordBlockEvent(BlockEventData event,
                                           CallbackInfoReturnable<Boolean> callback) {
-        BlockUpdateRecorder.recordBlockEvent((ServerLevel) (Object) this,
+        SubtickEvents.recordBlockEvent((ServerLevel) (Object) this,
                 event.pos(), event.block(), event.paramA(), event.paramB());
     }
 }

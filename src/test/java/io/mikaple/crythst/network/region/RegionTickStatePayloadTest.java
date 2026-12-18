@@ -11,7 +11,6 @@ import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -33,15 +32,10 @@ class RegionTickStatePayloadTest {
     void roundTripsXzOnlyAndFullBounds() {
         final RegionTickState flat = new RegionTickState(
                 "flat", RegionBounds.xzOnly(-5, 2, 10, 20), true, true, 10.0F,
-                3, 4, 123.5, true,
-                true, 2, 4,
-                List.of("entity", "block_entity", "random"),
-                List.of("random"),
-                "region=flat microStep=2");
+                3, 123.5, true);
         final RegionTickState cube = new RegionTickState(
                 "cube", new RegionBounds(1, 2, 3, 4, 5, 6), true, false, 40.0F,
-                0, 0, 0.25, false,
-                false, -1, 0, List.of(), List.of(), "");
+                0, 0.25, false);
         final RegionTickStatePayload payload = new RegionTickStatePayload(
                 7L, false, OVERWORLD, 42L, List.of(flat, cube));
 
@@ -57,22 +51,10 @@ class RegionTickStatePayloadTest {
         assertEquals(flat, decoded.regions().get(0));
         assertFalse(decoded.regions().get(0).bounds().hasYRange());
         assertTrue(decoded.regions().get(0).visualize());
-        assertTrue(decoded.regions().get(0).microEnabled());
-        assertEquals(2, decoded.regions().get(0).microStep());
-        assertEquals(4, decoded.regions().get(0).microSubSteps());
-        assertEquals(List.of("entity", "block_entity", "random"),
-                decoded.regions().get(0).microOrder());
-        assertEquals(List.of("random"), decoded.regions().get(0).microDue());
-        assertEquals("region=flat microStep=2", decoded.regions().get(0).microLast());
+        assertEquals(3, decoded.regions().get(0).sprintTicks());
         assertEquals(cube, decoded.regions().get(1));
         assertTrue(decoded.regions().get(1).bounds().hasYRange());
         assertFalse(decoded.regions().get(1).visualize());
-        assertFalse(decoded.regions().get(1).microEnabled());
-        assertEquals(-1, decoded.regions().get(1).microStep());
-        assertEquals(0, decoded.regions().get(1).microSubSteps());
-        assertEquals(List.of(), decoded.regions().get(1).microOrder());
-        assertEquals(List.of(), decoded.regions().get(1).microDue());
-        assertEquals("", decoded.regions().get(1).microLast());
     }
 
     @Test
@@ -81,29 +63,15 @@ class RegionTickStatePayloadTest {
                 RegionTickSyncProtocol.VERSION + 1, 1L, true, OVERWORLD, 0L, List.of()));
 
         final RegionTickState state = new RegionTickState(
-                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, 0, 0, 0.0, false,
-                false, -1, 0, List.of(), List.of(), "");
+                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, 0, 0.0, false);
         assertThrows(IllegalArgumentException.class, () -> new RegionTickStatePayload(
                 1L, true, OVERWORLD, 0L, List.of(state, state)));
         assertThrows(IllegalArgumentException.class, () -> new RegionTickState(
-                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, Float.NaN, 0, 0, 0.0, false,
-                false, -1, 0, List.of(), List.of(), ""));
+                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, Float.NaN, 0, 0.0, false));
         assertThrows(IllegalArgumentException.class, () -> new RegionTickState(
-                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, -1, 0, 0.0, false,
-                false, -1, 0, List.of(), List.of(), ""));
+                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, -1, 0.0, false));
         assertThrows(IllegalArgumentException.class, () -> new RegionTickState(
-                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, 0, 0, Double.NaN, false,
-                false, -1, 0, List.of(), List.of(), ""));
-        assertThrows(IllegalArgumentException.class, () -> new RegionTickState(
-                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, 0, 0, 0.0, false,
-                false, -1, 0,
-                Collections.nCopies(RegionTickSyncProtocol.MAX_MICRO_PHASES + 1, "entity"),
-                List.of(), ""));
-        assertThrows(IllegalArgumentException.class, () -> new RegionTickState(
-                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, 0, 0, 0.0, false,
-                false, -1, 0,
-                List.of("x".repeat(RegionTickSyncProtocol.MAX_MICRO_STRING_LENGTH + 1)),
-                List.of(), ""));
+                "r", RegionBounds.xzOnly(0, 0, 1, 1), true, false, 20.0F, 0, Double.NaN, false));
     }
 
     @Test

@@ -1,6 +1,6 @@
 package io.mikaple.crythst.mixin.world;
 
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,14 +18,14 @@ public abstract class LevelTickBlockEntitiesMixin {
     @Inject(method = "tickBlockEntities", at = @At("HEAD"))
     private void crythst$beginBlockEntityTicks(CallbackInfo callback) {
         if ((Object) this instanceof ServerLevel level) {
-            BlockUpdateRecorder.enterBlockEntityTicks(level);
+            SubtickEvents.enterBlockEntityTicks(level);
         }
     }
 
     @Inject(method = "tickBlockEntities", at = @At("RETURN"))
     private void crythst$endBlockEntityTicks(CallbackInfo callback) {
         if ((Object) this instanceof ServerLevel) {
-            BlockUpdateRecorder.exitBlockEntityTicks();
+            SubtickEvents.exitBlockEntityTicks();
         }
     }
 }

@@ -17,8 +17,6 @@ import java.util.Objects;
  * <h2>Prediction semantics</h2>
  * <ul>
  *   <li>Frozen without steps: the clock is constant.</li>
- *   <li>Frozen with steps: advances one tick per elapsed client tick until the
- *       predicted step count is exhausted.</li>
  *   <li>Sprint: advances one tick per elapsed client tick until the predicted
  *       sprint count is exhausted, then falls back to the configured rate.</li>
  *   <li>Rate: advances {@code rate / 20} animation ticks per client tick.</li>
@@ -29,16 +27,13 @@ public final class ClientRegionAnimationClock {
     private final double anchorAnimationTicks;
     private final long anchorClientGameTime;
     private final int remainingSprintTicks;
-    private final int remainingStepTicks;
 
     ClientRegionAnimationClock(RegionTickState state, double anchorAnimationTicks,
-                               long anchorClientGameTime, int remainingSprintTicks,
-                               int remainingStepTicks) {
+                               long anchorClientGameTime, int remainingSprintTicks) {
         this.state = Objects.requireNonNull(state, "state");
         this.anchorAnimationTicks = anchorAnimationTicks;
         this.anchorClientGameTime = anchorClientGameTime;
         this.remainingSprintTicks = remainingSprintTicks;
-        this.remainingStepTicks = remainingStepTicks;
     }
 
     /** Looks up the active clock for a world position, or {@code null}. */
@@ -77,7 +72,7 @@ public final class ClientRegionAnimationClock {
     public double animationTicks(long clientGameTime, float partialTick) {
         return ClientRegionTickCache.predict(state, anchorAnimationTicks,
                 anchorClientGameTime, clientGameTime, partialTick,
-                remainingSprintTicks, remainingStepTicks);
+                remainingSprintTicks);
     }
 
     /** Convenience overload using {@code level.getGameTime()}. */
@@ -86,12 +81,6 @@ public final class ClientRegionAnimationClock {
             return Double.NaN;
         }
         return animationTicks(level.getGameTime(), partialTick);
-    }
-
-    /** Predicted remaining step ticks at the given client game time. */
-    public int remainingStepTicksAt(long clientGameTime) {
-        return ClientRegionTickCache.remaining(remainingStepTicks,
-                clientGameTime - anchorClientGameTime);
     }
 
     /** Predicted remaining sprint ticks at the given client game time. */
@@ -103,6 +92,6 @@ public final class ClientRegionAnimationClock {
     /** Animation ticks per client tick (0 frozen, 1 sprint/step, rate/20). */
     public double animationScaleAt(long clientGameTime) {
         return ClientRegionTickCache.scale(state, anchorClientGameTime,
-                clientGameTime, remainingSprintTicks, remainingStepTicks);
+                clientGameTime, remainingSprintTicks);
     }
 }

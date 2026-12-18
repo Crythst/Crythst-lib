@@ -1,6 +1,6 @@
 package io.mikaple.crythst.mixin.world;
 
-import io.mikaple.crythst.integration.minecraft.world.blockmicro.BlockUpdateRecorder;
+import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.ticks.LevelTicks;
 import net.minecraft.world.ticks.ScheduledTick;
@@ -20,9 +20,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class LevelTicksMixin {
     @Inject(method = "schedule", at = @At("HEAD"))
     private void crythst$recordScheduledEnqueue(ScheduledTick<?> tick, CallbackInfo callback) {
-        final ServerLevel level = BlockUpdateRecorder.levelFor((LevelTicks<?>) (Object) this);
+        final ServerLevel level = SubtickEvents.levelFor((LevelTicks<?>) (Object) this);
         if (level != null) {
-            BlockUpdateRecorder.recordScheduledEnqueue(level, tick);
+            SubtickEvents.recordScheduledEnqueue(level, tick);
         }
     }
 }
