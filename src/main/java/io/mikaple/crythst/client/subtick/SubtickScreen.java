@@ -17,11 +17,12 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Live timeline of the current subtick step/tick.
+ * Live view of the current subtick update.
  *
  * <p>Unlike the old recorder screen there is no history cursor, jump list or
- * rewind. Rows always mirror the latest live snapshot from the server manager;
- * Step buttons request immediate controlled execution through the manager.</p>
+ * rewind. Rows mirror the latest live update snapshot from the server manager;
+ * Update buttons request one immediate update through the manager, not a whole
+ * tick.</p>
  */
 @Environment(EnvType.CLIENT)
 public final class SubtickScreen extends Screen {
@@ -46,19 +47,16 @@ public final class SubtickScreen extends Screen {
     protected void init() {
         SubtickClientNetworking.request();
         final int bottom = this.height - 26;
-        addRenderableWidget(Button.builder(Component.literal("Step +1"),
+        addRenderableWidget(Button.builder(Component.literal("Update +1"),
                         button -> step(1))
-                .bounds(8, bottom, 68, 18).build());
-        addRenderableWidget(Button.builder(Component.literal("Step +4"),
-                        button -> step(4))
-                .bounds(80, bottom, 68, 18).build());
+                .bounds(8, bottom, 78, 18).build());
         lastScheduled = SubtickClientState.showScheduled();
         scheduledButton = addRenderableWidget(Button.builder(scheduledLabel(),
                         button -> {
                             SubtickClientState.toggleScheduled();
                             button.setMessage(scheduledLabel());
                         })
-                .bounds(152, bottom, 110, 18).build());
+                .bounds(92, bottom, 110, 18).build());
         addRenderableWidget(Button.builder(Component.literal("Close"),
                         button -> onClose())
                 .bounds(this.width - 78, bottom, 70, 18).build());
@@ -79,7 +77,7 @@ public final class SubtickScreen extends Screen {
         graphics.text(this.font, Component.literal(
                         "region=" + (region.isEmpty() ? "none" : region)
                                 + "  active=" + SubtickClientState.active()
-                                + "  step=" + SubtickClientState.step()
+                                + "  update=" + SubtickClientState.update()
                                 + "  tick=" + SubtickClientState.tick()
                                 + "  events=" + SubtickClientState.events().size()
                                 + "/" + SubtickClientState.totalEvents()
@@ -97,7 +95,7 @@ public final class SubtickScreen extends Screen {
         final int bottom = listBottom();
         if (events.isEmpty()) {
             graphics.text(this.font, Component.literal(
-                            "No live subtick events. Use /regiontick <region> subtick start, then step."),
+                            "No live subtick events. Use /regiontick <region> subtick start, then Update +1."),
                     8, top + 4, 0xE0E0A0);
         } else {
             final long revision = SubtickClientState.revision();
@@ -206,8 +204,7 @@ public final class SubtickScreen extends Screen {
         SubtickPayloads.Event previous = null;
         for (int i = 0; i < events.size(); i++) {
             final SubtickPayloads.Event event = events.get(i);
-            if (previous == null || event.tick() != previous.tick()
-                    || !Objects.equals(event.phase(), previous.phase())) {
+            if (previous == null || !Objects.equals(event.phase(), previous.phase())) {
                 rebuilt.add(Line.header(headerText(event)));
             }
             rebuilt.add(Line.row(i));
@@ -246,7 +243,9 @@ public final class SubtickScreen extends Screen {
     }
 
     private static String headerText(SubtickPayloads.Event event) {
-        return "\u2500\u2500 t" + event.tick() + "  \u00B7  phase " + phase(event) + " \u2500\u2500";
+        return "\u2500\u2500 update #" + SubtickClientState.update()
+                + "  t" + event.tick()
+                + "  \u00B7  phase " + phase(event) + " \u2500\u2500";
     }
 
     private static String phase(SubtickPayloads.Event event) {
@@ -264,9 +263,13 @@ public final class SubtickScreen extends Screen {
             case 1 -> 0x8AF7FF;
             case 2 -> 0xFFD27A;
             case 3 -> 0x8CFF8C;
-            case 4 -> 0xFFB86C;
-            case 5 -> 0xFF6C9A;
-            default -> 0xFFFFFF;
+            case 4 -> 0xFFFF66;
+            case 5 -> 0xFFB86C;
+            case 6 -> 0xFFFFFF;
+            case 7 -> 0xFF6C9A;
+            case 8 -> 0xB58CFF;
+            case 9 -> 0x6CA8FF;
+            default -> 0x9AE6B4;
         };
     }
 

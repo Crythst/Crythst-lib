@@ -10,17 +10,17 @@ import java.util.Objects;
 /**
  * Live subtick state for one region.
  *
- * <p>There is intentionally no history or cursor: {@link #beginStep} replaces
- * the previous live event list with the work of the step that is about to run,
- * and hooks append events as the manager actually executes it. The client
- * always displays the current snapshot.</p>
+ * <p>There is intentionally no history or replay cursor: {@link #beginUpdate}
+ * replaces the previous live event list with the work of the update that is
+ * about to run, and hooks append events as the manager actually executes it.
+ * The client always displays the current snapshot.</p>
  */
 public final class SubtickSession {
     private final String regionName;
     private final boolean unfreezeOnStop;
     private RegionBounds bounds;
     private boolean active = true;
-    private long step;
+    private long update;
     private long gameTime;
     private int nextSequence;
     private long revision;
@@ -58,8 +58,8 @@ public final class SubtickSession {
         revision++;
     }
 
-    public long step() {
-        return step;
+    public long update() {
+        return update;
     }
 
     public long gameTime() {
@@ -78,10 +78,10 @@ public final class SubtickSession {
         return lastSummary;
     }
 
-    /** Begins a fresh live snapshot for the next controlled step/tick. */
-    public void beginStep(long gameTime, int stepCount) {
+    /** Begins a fresh live snapshot for the next controlled update/tick. */
+    public void beginUpdate(long gameTime) {
         this.gameTime = gameTime;
-        this.step += Math.max(1, stepCount);
+        this.update++;
         this.nextSequence = 0;
         this.events = new ArrayList<>();
         this.revision++;

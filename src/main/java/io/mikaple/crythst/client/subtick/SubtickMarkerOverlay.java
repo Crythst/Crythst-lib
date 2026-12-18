@@ -33,8 +33,9 @@ public final class SubtickMarkerOverlay implements DebugRenderer.SimpleDebugRend
     private static final int MAX_LABEL_CHARS = 128;
 
     private static final int[] KIND_COLORS = {
-            0xFFFF8A8A, 0xFF8AF7FF, 0xFFFFD27A, 0xFF8CFF8C, 0xFFFFB86C,
-            0xFFFF6C9A, 0xFFB58CFF, 0xFF6CA8FF, 0xFFFFE66C, 0xFF9AE6B4
+            0xFFFF8A8A, 0xFF8AF7FF, 0xFFFFD27A, 0xFF8CFF8C, 0xFFFFE66C,
+            0xFFFFB86C, 0xFFFF6C9A, 0xFFB58CFF, 0xFF6CA8FF, 0xFF9AE6B4,
+            0xFFB8F7C4
     };
 
     @Override

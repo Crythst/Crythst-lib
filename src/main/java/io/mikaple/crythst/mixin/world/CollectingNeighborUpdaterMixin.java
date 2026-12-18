@@ -1,5 +1,6 @@
 package io.mikaple.crythst.mixin.world;
 
+import io.mikaple.crythst.integration.minecraft.world.subtick.PendingNeighborUpdate;
 import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickKind;
 import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import net.minecraft.core.BlockPos;
@@ -32,31 +33,60 @@ public abstract class CollectingNeighborUpdaterMixin {
     @Inject(method = "neighborChanged(Lnet/minecraft/core/BlockPos;"
             + "Lnet/minecraft/world/level/block/Block;"
             + "Lnet/minecraft/world/level/redstone/Orientation;)V",
-            at = @At("HEAD"))
+            at = @At("HEAD"), cancellable = true)
     private void crythst$recordNeighbor(BlockPos pos, Block block,
                                         Orientation orientation, CallbackInfo callback) {
+        if (SubtickEvents.capturePendingUpdate(level,
+                PendingNeighborUpdate.neighbor(pos, block, orientation))) {
+            callback.cancel();
+            return;
+        }
         SubtickEvents.record(level, SubtickKind.NEIGHBOR, pos, null, block,
-                "neighbor", 0, "orientation=" + orientation);
+                SubtickKind.NEIGHBOR.phaseId(), 0,
+                "orientation=" + orientation + " target=" + level.getBlockState(pos));
     }
 
     @Inject(method = "neighborChanged(Lnet/minecraft/world/level/block/state/BlockState;"
             + "Lnet/minecraft/core/BlockPos;"
             + "Lnet/minecraft/world/level/block/Block;"
             + "Lnet/minecraft/world/level/redstone/Orientation;Z)V",
-            at = @At("HEAD"))
+            at = @At("HEAD"), cancellable = true)
     private void crythst$recordNeighborState(BlockState state, BlockPos pos, Block block,
                                              Orientation orientation, boolean movedByPiston,
                                              CallbackInfo callback) {
+        if (SubtickEvents.capturePendingUpdate(level,
+                PendingNeighborUpdate.neighbor(state, pos, block, orientation, movedByPiston))) {
+            callback.cancel();
+            return;
+        }
         SubtickEvents.record(level, SubtickKind.NEIGHBOR, pos, null, block,
-                "neighbor", 0, "orientation=" + orientation);
+                SubtickKind.NEIGHBOR.phaseId(), 0,
+                "orientation=" + orientation + " movedByPiston=" + movedByPiston
+                        + " target=" + level.getBlockState(pos));
     }
 
-    @Inject(method = "shapeUpdate", at = @At("HEAD"))
+    @Inject(method = "updateNeighborsAtExceptFromFacing", at = @At("HEAD"), cancellable = true)
+    private void crythst$recordMultiNeighbor(BlockPos pos, Block block, Direction skipDirection,
+                                             Orientation orientation, CallbackInfo callback) {
+        if (SubtickEvents.capturePendingUpdate(level,
+                PendingNeighborUpdate.multi(pos, block, orientation, skipDirection))) {
+            callback.cancel();
+            return;
+        }
+    }
+
+    @Inject(method = "shapeUpdate", at = @At("HEAD"), cancellable = true)
     private void crythst$recordShape(Direction direction, BlockState state, BlockPos pos,
                                      BlockPos neighborPos, int flags, int depth,
                                      CallbackInfo callback) {
+        if (SubtickEvents.capturePendingUpdate(level,
+                PendingNeighborUpdate.shape(direction, state, pos, neighborPos, flags, depth))) {
+            callback.cancel();
+            return;
+        }
         SubtickEvents.record(level, SubtickKind.SHAPE, pos, neighborPos,
-                state.getBlock(), "shape", depth,
-                "flags=" + flags + " direction=" + direction);
+                state.getBlock(), SubtickKind.SHAPE.phaseId(), depth,
+                "flags=" + flags + " direction=" + direction
+                        + " neighbor=" + state + " target=" + level.getBlockState(pos));
     }
 }

@@ -20,7 +20,7 @@ import java.util.List;
  */
 public final class SubtickPayloads {
     /** Bumped when the wire layout changes incompatibly. */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
 
     private static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath(Crythst.MOD_ID, path);
@@ -65,7 +65,7 @@ public final class SubtickPayloads {
     }
 
     /** Live snapshot of the active region subtick session. */
-    public record StateS2C(String region, boolean active, long step, long tick,
+    public record StateS2C(String region, boolean active, long update, long tick,
                            int totalEvents, List<Event> events)
             implements CustomPacketPayload {
         public static final Type<StateS2C> TYPE =
@@ -74,7 +74,7 @@ public final class SubtickPayloads {
                 (buf, payload) -> {
                     buf.writeUtf(payload.region(), 64);
                     buf.writeBoolean(payload.active());
-                    buf.writeVarLong(payload.step());
+                    buf.writeVarLong(payload.update());
                     buf.writeVarLong(payload.tick());
                     buf.writeVarInt(payload.totalEvents());
                     buf.writeVarInt(payload.events().size());
@@ -85,7 +85,7 @@ public final class SubtickPayloads {
                 buf -> {
                     final String region = buf.readUtf(64);
                     final boolean active = buf.readBoolean();
-                    final long step = buf.readVarLong();
+                    final long update = buf.readVarLong();
                     final long tick = buf.readVarLong();
                     final int totalEvents = buf.readVarInt();
                     final int count = buf.readVarInt();
@@ -93,7 +93,7 @@ public final class SubtickPayloads {
                     for (int i = 0; i < count; i++) {
                         events.add(Event.CODEC.decode(buf));
                     }
-                    return new StateS2C(region, active, step, tick, totalEvents, events);
+                    return new StateS2C(region, active, update, tick, totalEvents, events);
                 });
 
         public StateS2C {

@@ -97,7 +97,7 @@ public final class SubtickServerNetworking {
         }
         final int count = Math.max(1, Math.min(256, payload.count()));
         try {
-            manager.stepRegionNow(region, count);
+            manager.stepUpdatesNow(region, count);
         } catch (RuntimeException error) {
             return;
         }
@@ -149,7 +149,7 @@ public final class SubtickServerNetworking {
                     event.describeBody(), event.phase(), event.depth(), event.detail()));
         }
         ServerPlayNetworking.send(player, new SubtickPayloads.StateS2C(
-                session.regionName(), session.active(), session.step(),
+                session.regionName(), session.active(), session.update(),
                 session.gameTime(), rows.size(), rows));
     }
 

@@ -11,7 +11,7 @@ public final class SubtickClientState {
     private static List<SubtickPayloads.Event> events = List.of();
     private static String region = "";
     private static boolean active;
-    private static long step;
+    private static long update;
     private static long tick;
     private static int totalEvents;
     private static long revision;
@@ -29,7 +29,7 @@ public final class SubtickClientState {
         events = payload.events();
         region = payload.region();
         active = payload.active();
-        step = payload.step();
+        update = payload.update();
         tick = payload.tick();
         totalEvents = payload.totalEvents();
         revision++;
@@ -46,7 +46,7 @@ public final class SubtickClientState {
         events = List.of();
         region = "";
         active = false;
-        step = 0L;
+        update = 0L;
         tick = 0L;
         totalEvents = 0;
         scheduledTicks = List.of();
@@ -77,8 +77,8 @@ public final class SubtickClientState {
         return active;
     }
 
-    public static long step() {
-        return step;
+    public static long update() {
+        return update;
     }
 
     public static long tick() {

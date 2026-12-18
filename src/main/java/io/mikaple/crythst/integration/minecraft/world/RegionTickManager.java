@@ -3,6 +3,7 @@ package io.mikaple.crythst.integration.minecraft.world;
 import io.mikaple.crythst.api.world.RegionBounds;
 import io.mikaple.crythst.api.world.RegionTickSettings;
 import io.mikaple.crythst.api.world.WorldRegion;
+import io.mikaple.crythst.integration.minecraft.world.subtick.PendingNeighborUpdate;
 import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvent;
 import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickKind;
@@ -51,8 +52,10 @@ public final class RegionTickManager {
     private final WorldRuntime runtime;
     private final Map<String, RegionTickControl> controls = new HashMap<>();
     private final Map<String, SubtickSession> subtickSessions = new LinkedHashMap<>();
+    private final Map<String, RegionUpdateStepper> steppers = new LinkedHashMap<>();
     private final Map<String, VirtualClock> virtualClocks = new HashMap<>();
     private final List<String> liveSessionsThisTick = new ArrayList<>();
+    private RegionUpdateStepper activeStepper;
 
     public RegionTickManager(WorldRuntime runtime) {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
@@ -78,6 +81,7 @@ public final class RegionTickManager {
 
     public void remove(String name) {
         controls.remove(name);
+        steppers.remove(name);
         final SubtickSession session = subtickSessions.remove(name);
         if (session != null) {
             session.deactivate();
@@ -92,6 +96,8 @@ public final class RegionTickManager {
             session.deactivate();
         }
         subtickSessions.clear();
+        steppers.clear();
+        activeStepper = null;
         controls.clear();
         virtualClocks.clear();
         liveSessionsThisTick.clear();
@@ -151,6 +157,7 @@ public final class RegionTickManager {
                     session.deactivate();
                 }
                 subtickSessions.remove(entry.getKey());
+                steppers.remove(entry.getKey());
                 removedSession = true;
                 continue;
             }
@@ -159,7 +166,7 @@ public final class RegionTickManager {
             if (!control.frozen()) {
                 // Live subtick while the region is running normally: each
                 // server tick replaces the current live snapshot.
-                session.beginStep(level.getGameTime(), 1);
+                session.beginUpdate(level.getGameTime());
                 liveSessionsThisTick.add(region.name());
             }
         }
@@ -217,7 +224,7 @@ public final class RegionTickManager {
         final SubtickSession session = activeSession(registered.name());
         if (session != null) {
             session.bounds(registered.bounds());
-            session.beginStep(level.getGameTime(), count);
+            session.beginUpdate(level.getGameTime());
         }
 
         final long started = System.nanoTime();
@@ -307,8 +314,9 @@ public final class RegionTickManager {
                 blockEvents, entities, blockEntities, unloaded, cursor);
     }
 
-    private static int runDueScheduledTicks(ServerLevel level, RegionBounds bounds,
-                                            long now, boolean fluid) {
+    static List<ScheduledTick<?>> collectDueScheduledTicks(ServerLevel level,
+                                                           RegionBounds bounds,
+                                                           long now, boolean fluid) {
         final LevelTicks<?> ticks = fluid ? level.getFluidTicks() : level.getBlockTicks();
         final Long2ObjectMap<LevelChunkTicks<?>> containers =
                 ((LevelTicksAccessor) (Object) ticks).crythst$allContainers();
@@ -332,6 +340,15 @@ public final class RegionTickManager {
             }
             return Long.compare(left.subTickOrder(), right.subTickOrder());
         });
+        return due;
+    }
+
+    private static int runDueScheduledTicks(ServerLevel level, RegionBounds bounds,
+                                            long now, boolean fluid) {
+        final LevelTicks<?> ticks = fluid ? level.getFluidTicks() : level.getBlockTicks();
+        final Long2ObjectMap<LevelChunkTicks<?>> containers =
+                ((LevelTicksAccessor) (Object) ticks).crythst$allContainers();
+        final List<ScheduledTick<?>> due = collectDueScheduledTicks(level, bounds, now, fluid);
         if (due.isEmpty()) {
             return 0;
         }
@@ -389,7 +406,7 @@ public final class RegionTickManager {
         return handled;
     }
 
-    private static void broadcastBlockEvent(ServerLevel level, BlockEventData event) {
+    static void broadcastBlockEvent(ServerLevel level, BlockEventData event) {
         if (level.getServer() == null) {
             return;
         }
@@ -532,6 +549,7 @@ public final class RegionTickManager {
                 continue;
             }
             final SubtickSession old = subtickSessions.remove(name);
+            steppers.remove(name);
             if (old != null) {
                 old.deactivate();
                 if (old.unfreezeOnStop()) {
@@ -550,6 +568,7 @@ public final class RegionTickManager {
             session.bounds(registered.bounds());
             control.freeze();
         }
+        steppers.remove(registered.name());
         SubtickMarkerService.showLatest(runtime.level(), List.of());
         return session;
     }
@@ -575,6 +594,7 @@ public final class RegionTickManager {
                 control(region.name()).unfreeze();
             }
         }
+        steppers.remove(region.name());
         SubtickMarkerService.showLatest(runtime.level(), List.of());
         virtualClocks.remove(region.name());
         return session;
@@ -613,6 +633,55 @@ public final class RegionTickManager {
         return List.copyOf(regions);
     }
 
+    /** Captures a neighbour/shape update while a stepper executes an update. */
+    public boolean capturePendingUpdate(ServerLevel level, PendingNeighborUpdate update) {
+        final RegionUpdateStepper stepper = activeStepper;
+        if (stepper == null || level != runtime.level() || !stepper.capturing()
+                || update == null || stepper.bounds() == null
+                || !stepper.bounds().contains(update.pos())) {
+            return false;
+        }
+        stepper.enqueuePending(update);
+        return true;
+    }
+
+    void enterStepper(RegionUpdateStepper stepper) {
+        activeStepper = stepper;
+    }
+
+    void exitStepper(RegionUpdateStepper stepper) {
+        if (activeStepper == stepper) {
+            activeStepper = null;
+        }
+    }
+
+    /**
+     * Steps the active live subtick session update-by-update. Each unit of
+     * {@code count} is one concrete update (neighbour, shape, scheduled tick,
+     * random tick position, block event, entity or block-entity tick).
+     */
+    public UpdateResult stepUpdatesNow(WorldRegion region, int count) {
+        Objects.requireNonNull(region, "region");
+        if (count < 1) {
+            throw new IllegalArgumentException("update count must be at least 1");
+        }
+        final ServerLevel level = runtime.level();
+        if (level.getServer() != null && !level.getServer().isSameThread()) {
+            throw new IllegalStateException("region updates must run on the server thread");
+        }
+        final WorldRegion registered = runtime.region(region.name()).orElseThrow(
+                () -> new IllegalArgumentException("region is not registered: " + region.name()));
+        if (activeSession(registered.name()) == null) {
+            throw new IllegalStateException("no active subtick session for " + registered.name());
+        }
+        final RegionUpdateStepper stepper = steppers.computeIfAbsent(registered.name(),
+                name -> new RegionUpdateStepper(this, name,
+                        runtime.clock(name).chunkCursor()));
+        final UpdateResult result = stepper.stepUpdates(count);
+        SubtickMarkerService.showLatest(level, result.events());
+        return result;
+    }
+
     /** Called by hooks during actual execution; ignored without an active session. */
     public boolean record(ServerLevel level, SubtickKind kind, BlockPos pos,
                           BlockPos source, Object subject, String phase, int depth,
@@ -620,9 +689,22 @@ public final class RegionTickManager {
         if (level != runtime.level() || pos == null || subtickSessions.isEmpty()) {
             return false;
         }
+        final RegionUpdateStepper stepper = activeStepper;
         for (SubtickSession session : subtickSessions.values()) {
-            if (session.active() && session.bounds().contains(pos)
-                    && session.record(kind, pos, source, subject, phase, depth, detail)) {
+            if (!session.active() || !session.bounds().contains(pos)) {
+                continue;
+            }
+            final RegionTickControl sessionControl = controls.get(session.regionName());
+            if (sessionControl != null && sessionControl.frozen()) {
+                // Frozen regions only produce live events while an explicit
+                // update is executing through this manager; vanilla server
+                // ticks that merely defer frozen work must not pollute it.
+                if (stepper == null || !stepper.capturing()
+                        || !stepper.regionName().equals(session.regionName())) {
+                    continue;
+                }
+            }
+            if (session.record(kind, pos, source, subject, phase, depth, detail)) {
                 return true;
             }
         }
@@ -639,7 +721,7 @@ public final class RegionTickManager {
         return false;
     }
 
-    private long nextStepTime(ServerLevel level, String regionName) {
+    long nextStepTime(ServerLevel level, String regionName) {
         final long global = level.getGameTime();
         final VirtualClock clock = virtualClocks.get(regionName);
         if (clock == null || clock.globalTime != global) {
@@ -665,6 +747,32 @@ public final class RegionTickManager {
     @FunctionalInterface
     private interface ChunkAction {
         int run(LevelChunk chunk);
+    }
+
+    /**
+     * Result of stepping one or more individual live updates.
+     */
+    public record UpdateResult(String regionName, int updates, int ticksCompleted,
+                               long tick, String phase, List<SubtickEvent> events,
+                               long startedNanos) {
+        public UpdateResult {
+            Objects.requireNonNull(regionName, "regionName");
+            phase = phase == null ? "" : phase;
+            events = List.copyOf(events);
+        }
+
+        public double elapsedMillis() {
+            return (System.nanoTime() - startedNanos) / 1_000_000.0;
+        }
+
+        public String summary() {
+            return "region=" + regionName + " updates=" + updates
+                    + " ticks=" + ticksCompleted
+                    + " tickTime=" + tick
+                    + " phase=" + (phase.isBlank() ? "none" : phase)
+                    + " events=" + events.size()
+                    + String.format(java.util.Locale.ROOT, " %.2fms", elapsedMillis());
+        }
     }
 
     /**

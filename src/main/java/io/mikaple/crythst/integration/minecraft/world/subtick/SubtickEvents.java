@@ -101,13 +101,45 @@ public final class SubtickEvents {
             return;
         }
         final RegionTickManager manager = runtime.tickManager();
-        manager.record(serverLevel, kind, pos, source, subject, phase, depth, detail);
+        manager.record(serverLevel, kind, pos, source, subject, phase, depth,
+                clip(detail));
+    }
+
+    /** Replaces/discards detail text that would exceed the payload limit. */
+    private static String clip(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.length() <= 400 ? value : value.substring(0, 397) + "...";
+    }
+
+    /**
+     * Captures a neighbour/shape update while a controlled subtick update is
+     * executing. Returns true when the update was deferred and the vanilla
+     * neighbor-updater call must be cancelled.
+     */
+    public static boolean capturePendingUpdate(Level level, PendingNeighborUpdate update) {
+        if (!(level instanceof ServerLevel serverLevel) || update == null) {
+            return false;
+        }
+        final WorldRuntime runtime = WorldRuntime.getIfPresent(serverLevel);
+        if (runtime == null) {
+            return false;
+        }
+        return runtime.tickManager().capturePendingUpdate(serverLevel, update);
     }
 
     /** Records one scheduled block/fluid tick execution. */
     public static void recordScheduled(ServerLevel level, SubtickKind kind,
                                        BlockPos pos, Object subject) {
-        record(level, kind, pos, null, subject);
+        record(level, kind, pos, null, subject, kind.phaseId(), 0, "");
+    }
+
+    /** Records one random block/fluid tick action. */
+    public static void recordRandomTick(ServerLevel level, BlockPos pos, Object subject,
+                                        String detail) {
+        record(level, SubtickKind.RANDOM_TICK, pos, null, subject,
+                SubtickKind.RANDOM_TICK.phaseId(), 0, detail);
     }
 
     /** Records a scheduled tick entering the pending queue. */
@@ -116,7 +148,7 @@ public final class SubtickEvents {
             return;
         }
         record(level, SubtickKind.ADD_SCHEDULED_TICK, tick.pos(), null, tick.type(),
-                "scheduled", 0, "trigger=" + tick.triggerTick()
+                SubtickKind.ADD_SCHEDULED_TICK.phaseId(), 0, "trigger=" + tick.triggerTick()
                         + " priority=" + tick.priority()
                         + " sub=" + tick.subTickOrder());
     }
@@ -129,7 +161,8 @@ public final class SubtickEvents {
         final EntityType<?> type = entity.getType();
         final String typeId = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
         record(level, SubtickKind.ENTITY_TICK, entity.blockPosition(), null, type,
-                "entity", 0, "type=" + typeId + " id=" + entity.getStringUUID());
+                SubtickKind.ENTITY_TICK.phaseId(), 0,
+                "type=" + typeId + " id=" + entity.getStringUUID());
     }
 
     /** Marks the level whose {@code tickBlockEntities} loop is running. */
@@ -149,24 +182,26 @@ public final class SubtickEvents {
             return;
         }
         record(level, SubtickKind.BLOCK_ENTITY_TICK, pos, null, type,
-                "block_entity", 0, "type=" + type);
+                SubtickKind.BLOCK_ENTITY_TICK.phaseId(), 0, "type=" + type);
     }
 
     /** Records one block event dispatch. */
     public static void recordBlockEvent(ServerLevel level, BlockPos pos, Block block,
                                         int id, int param) {
         record(level, SubtickKind.BLOCK_EVENT, pos, null, block,
-                "block_event", 0, "id=" + id + " param=" + param);
+                SubtickKind.BLOCK_EVENT.phaseId(), 0, "id=" + id + " param=" + param);
     }
 
-    /** Records one direct block-state change. */
+    /** Records one successful direct block-state change with old and new state. */
     public static void recordSetBlock(ServerLevel level, BlockPos pos,
-                                      BlockState state, int flags) {
+                                      BlockState oldState, BlockState state, int flags) {
         if (state == null) {
             return;
         }
+        final String before = oldState == null ? "<none>" : oldState.toString();
         record(level, SubtickKind.SET_BLOCK, pos, null, state.getBlock(),
-                "action", 0, "flags=" + flags + " state=" + state);
+                SubtickKind.SET_BLOCK.phaseId(), 0,
+                "flags=" + flags + " old=" + before + " new=" + state);
     }
 
     /** Records one game event posted to the level dispatcher. */
@@ -177,7 +212,8 @@ public final class SubtickEvents {
         final GameEvent value = event.value();
         final var key = BuiltInRegistries.GAME_EVENT.getKey(value);
         record(level, SubtickKind.GAME_EVENT, BlockPos.containing(pos), null, value,
-                "game_event", 0, "id=" + (key == null ? "unknown" : key.toString()));
+                SubtickKind.GAME_EVENT.phaseId(), 0,
+                "id=" + (key == null ? "unknown" : key.toString()));
     }
 
     /** Idempotent cleanup for tests/diagnostics. */

@@ -14,7 +14,7 @@ class SubtickSessionTest {
     @Test
     void liveSnapshotIsReplacedByTheNextStep() {
         final SubtickSession session = new SubtickSession("r", BOUNDS, true);
-        session.beginStep(100L, 1);
+        session.beginUpdate(100L);
         assertTrue(session.record(SubtickKind.NEIGHBOR, pos(1, 2, 3), null, "stone",
                 "neighbor", 0, "orientation=DOWN"));
         assertTrue(session.record(SubtickKind.SHAPE, pos(4, 5, 6), pos(1, 2, 3), "wire",
@@ -25,12 +25,12 @@ class SubtickSessionTest {
         assertEquals("shape", session.events().get(1).phase());
         assertEquals(3, session.events().get(1).depth());
         assertEquals("flags=3", session.events().get(1).detail());
-        assertEquals(1L, session.step());
+        assertEquals(1L, session.update());
         assertEquals(100L, session.gameTime());
 
-        session.beginStep(101L, 1);
+        session.beginUpdate(101L);
         assertEquals(0, session.eventCount());
-        assertEquals(2L, session.step());
+        assertEquals(2L, session.update());
         assertEquals(101L, session.gameTime());
         assertTrue(session.events().isEmpty());
     }
@@ -38,7 +38,7 @@ class SubtickSessionTest {
     @Test
     void outOfBoundsAndInactiveSessionsIgnoreEvents() {
         final SubtickSession session = new SubtickSession("r", BOUNDS, false);
-        session.beginStep(1L, 1);
+        session.beginUpdate(1L);
         assertFalse(session.record(SubtickKind.NEIGHBOR, pos(99, 1, 1), null, "a",
                 "neighbor", 0, ""));
         assertTrue(session.record(SubtickKind.NEIGHBOR, pos(1, 1, 1), null, "a",
@@ -50,10 +50,32 @@ class SubtickSessionTest {
     }
 
     @Test
-    void multiStepCallAdvancesStepByCount() {
+    void eachUpdateBeginReplacesThePreviousLiveSnapshot() {
         final SubtickSession session = new SubtickSession("r", BOUNDS, false);
-        session.beginStep(5L, 4);
-        assertEquals(4L, session.step());
+        session.beginUpdate(5L);
+        assertTrue(session.record(SubtickKind.SET_BLOCK, pos(1, 1, 1), null, "stone",
+                "set_block", 0, "old=air new=stone"));
+        assertEquals(1L, session.update());
+        session.beginUpdate(5L);
+        assertEquals(2L, session.update());
+        assertTrue(session.events().isEmpty());
+    }
+
+    @Test
+    void everyUpdateKindHasAnExplicitDistinctPhaseId() {
+        final java.util.Set<String> phases = new java.util.HashSet<>();
+        for (SubtickKind kind : SubtickKind.values()) {
+            assertTrue(phases.add(kind.phaseId()), "duplicate phase for " + kind);
+        }
+        assertEquals("scheduled_block", SubtickKind.SCHEDULED_BLOCK.phaseId());
+        assertEquals("scheduled_fluid", SubtickKind.SCHEDULED_FLUID.phaseId());
+        assertEquals("neighbor_update", SubtickKind.NEIGHBOR.phaseId());
+        assertEquals("shape_update", SubtickKind.SHAPE.phaseId());
+        assertEquals("random_tick", SubtickKind.RANDOM_TICK.phaseId());
+        assertEquals("set_block", SubtickKind.SET_BLOCK.phaseId());
+        assertEquals("block_event", SubtickKind.BLOCK_EVENT.phaseId());
+        assertEquals("entity_tick", SubtickKind.ENTITY_TICK.phaseId());
+        assertEquals("block_entity_tick", SubtickKind.BLOCK_ENTITY_TICK.phaseId());
     }
 
     private static BlockPos pos(int x, int y, int z) {

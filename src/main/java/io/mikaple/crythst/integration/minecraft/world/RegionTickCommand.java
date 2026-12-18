@@ -44,8 +44,10 @@ import java.util.List;
  *
  * <p>Steps are executed immediately and synchronously by the level's
  * {@link RegionTickManager}; they do not wait for the next vanilla server tick.
- * Subtick mode is live: it observes the actual work of each controlled step and
- * keeps only the current live snapshot for clients.</p>
+ * Subtick mode is live and steps one update at a time (neighbour/shape update,
+ * scheduled block/fluid tick, random tick position, block event, entity tick or
+ * block-entity tick). Each update exposes its explicit phase and resulting
+ * block-state changes in the current live snapshot; no history is recorded.</p>
  */
 public final class RegionTickCommand {
     private static final SimpleCommandExceptionType ERROR_UNKNOWN =
@@ -234,7 +236,7 @@ public final class RegionTickCommand {
         SubtickServerNetworking.broadcast(runtime.level());
         source(context).sendSuccess(() -> Component.literal(
                 "Subtick live mode started for " + region.name()
-                        + " | region frozen; use subtick step to execute ticks in real time"
+                        + " | region frozen; use subtick step to execute updates one by one"
                         + " | frozenOnStop=" + session.unfreezeOnStop()), true);
         RegionTickSync.notifyChanged(runtime.level());
         return 1;
@@ -274,7 +276,7 @@ public final class RegionTickCommand {
         source(context).sendSuccess(() -> Component.literal(
                 "Subtick " + region.name()
                         + (session == null ? " inactive" : " active")
-                        + (session == null ? "" : " step=" + session.step()
+                        + (session == null ? "" : " update=" + session.update()
                         + " tick=" + session.gameTime()
                         + " events=" + session.eventCount()
                         + " frozen=" + runtime.tickControl(region.name()).frozen())),
@@ -314,19 +316,20 @@ public final class RegionTickCommand {
         if (!control.frozen()) {
             throw ERROR_NOT_FROZEN.create();
         }
-        final RegionTickManager.StepResult result =
-                manager.stepRegionNow(region, count);
+        final RegionTickManager.UpdateResult result =
+                manager.stepUpdatesNow(region, count);
         SubtickServerNetworking.broadcast(runtime.level());
         source(context).sendSuccess(() -> Component.literal(
-                "Subtick " + region.name() + " x" + count + " | " + result.summary()), true);
-        if (!result.events().isEmpty()) {
-            final SubtickEvent last = result.events().get(result.events().size() - 1);
+                "Subtick " + region.name() + " update-by-update | " + result.summary()), true);
+        final List<SubtickEvent> events = result.events();
+        if (!events.isEmpty()) {
+            final SubtickEvent last = events.get(events.size() - 1);
             source(context).sendSuccess(() -> Component.literal(
-                    "  last: " + last.describe()
+                    "  phase=" + last.phase() + " last: " + last.describe()
                             + (last.detail().isBlank() ? "" : " | " + last.detail())), false);
         }
         RegionTickSync.notifyChanged(runtime.level());
-        return count;
+        return Math.max(1, result.updates());
     }
 
     private static int visualize(CommandContext<CommandSourceStack> context,
@@ -362,7 +365,7 @@ public final class RegionTickCommand {
                 "Region " + region.name() + " " + control.describe()), false);
         source(context).sendSuccess(() -> Component.literal(
                 "  subtick=" + (session == null ? "inactive"
-                        : "active step=" + session.step() + " events=" + session.eventCount())), false);
+                        : "active update=" + session.update() + " events=" + session.eventCount())), false);
         source(context).sendSuccess(() -> Component.literal(
                 "  enabled=" + region.enabled()
                         + " auto=" + region.tickSettings().autoTick()
