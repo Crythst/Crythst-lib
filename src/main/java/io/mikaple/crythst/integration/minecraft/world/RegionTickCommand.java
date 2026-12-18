@@ -38,6 +38,9 @@ import java.util.List;
  * /regiontick <region> step <ticks>
  * /regiontick <region> subtick start|stop|clear|query
  * /regiontick <region> subtick step [count]
+ * /regiontick <region> subtick autostep [on|off]
+ * /regiontick <region> subtick autodelay <seconds>
+ * /regiontick <region> subtick autostop [on|off]
  * /regiontick <region> visualize [on|off]
  * /regiontick <region> query
  * }</pre>
@@ -119,7 +122,26 @@ public final class RegionTickCommand {
                                         .then(Commands.argument("count",
                                                         IntegerArgument.integer(1, 1000))
                                                 .executes(RegionTickCommand::subtickStep))
-                                        .executes(context -> subtickStep(context, 1))))
+                                        .executes(context -> subtickStep(context, 1)))
+                                .then(Commands.literal("autostep")
+                                        .then(Commands.literal("on")
+                                                .executes(context -> autoStep(context, true)))
+                                        .then(Commands.literal("off")
+                                                .executes(context -> autoStep(context, false)))
+                                        .executes(context -> autoStep(context,
+                                                !requireSession(context).autoStepEnabled())))
+                                .then(Commands.literal("autodelay")
+                                        .then(Commands.argument("seconds",
+                                                        FloatArgument.floatArg(0.01F, 60.0F))
+                                                .executes(RegionTickCommand::autoDelay))
+                                        .executes(RegionTickCommand::autoDelayQuery))
+                                .then(Commands.literal("autostop")
+                                        .then(Commands.literal("on")
+                                                .executes(context -> autoStop(context, true)))
+                                        .then(Commands.literal("off")
+                                                .executes(context -> autoStop(context, false)))
+                                        .executes(context -> autoStop(context,
+                                                !requireSession(context).autoStopOnBlockChange()))))
                         .then(Commands.literal("visualize")
                                 .then(Commands.literal("on")
                                         .executes(context -> visualize(context, true)))
@@ -281,6 +303,11 @@ public final class RegionTickCommand {
                         + " tick=" + session.gameTime()
                         + " events=" + session.eventCount()
                         + " pendingUpdates=" + manager.pendingUpdates(region.name())
+                        + " autostep=" + (session.autoStepEnabled() ? "on" : "off")
+                        + " autodelay=" + String.format(java.util.Locale.ROOT, "%.3fs",
+                        session.autoDelayMillis() / 1000.0)
+                        + " autoStopOnBlockChange=" + (session.autoStopOnBlockChange()
+                        ? "on" : "off")
                         + " frozen=" + runtime.tickControl(region.name()).frozen())),
                 false);
         if (session == null) {
@@ -335,6 +362,79 @@ public final class RegionTickCommand {
         }
         RegionTickSync.notifyChanged(runtime.level());
         return Math.max(1, result.updates());
+    }
+
+    private static SubtickSession requireSession(CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        final WorldRuntime runtime = runtime(context);
+        final WorldRegion region = enabledRegion(context);
+        final RegionTickManager manager = runtime.tickManager();
+        if (!manager.subtickActive(region.name())) {
+            throw ERROR_SUBTICK_OFF.create();
+        }
+        final SubtickSession session = manager.activeSession(region.name());
+        if (session == null) {
+            throw ERROR_SUBTICK_OFF.create();
+        }
+        return session;
+    }
+
+    private static int autoStep(CommandContext<CommandSourceStack> context, boolean enabled)
+            throws CommandSyntaxException {
+        final WorldRuntime runtime = runtime(context);
+        final WorldRegion region = enabledRegion(context);
+        final SubtickSession session = requireSession(context);
+        if (!runtime.tickControl(region.name()).frozen()) {
+            throw ERROR_NOT_FROZEN.create();
+        }
+        session.setAutoStep(enabled);
+        SubtickServerNetworking.broadcast(runtime.level());
+        source(context).sendSuccess(() -> Component.literal(
+                "Subtick autostep " + (enabled ? "ON" : "OFF")
+                        + " for " + region.name()
+                        + " | delay=" + session.autoDelayMillis() + "ms"
+                        + " stopOnBlockChange=" + session.autoStopOnBlockChange()), true);
+        return 1;
+    }
+
+    private static int autoDelay(CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        final WorldRuntime runtime = runtime(context);
+        final WorldRegion region = enabledRegion(context);
+        final SubtickSession session = requireSession(context);
+        final float seconds = FloatArgument.getFloat(context, "seconds");
+        final int millis = Math.max(10, Math.min(60_000, Math.round(seconds * 1000.0F)));
+        session.setAutoDelayMillis(millis);
+        SubtickServerNetworking.broadcast(runtime.level());
+        source(context).sendSuccess(() -> Component.literal(
+                "Subtick autodelay for " + region.name() + " set to "
+                        + String.format(java.util.Locale.ROOT, "%.3fs", millis / 1000.0)), true);
+        return 1;
+    }
+
+    private static int autoDelayQuery(CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        final WorldRegion region = enabledRegion(context);
+        final SubtickSession session = requireSession(context);
+        source(context).sendSuccess(() -> Component.literal(
+                "Subtick autodelay for " + region.name() + " is "
+                        + String.format(java.util.Locale.ROOT, "%.3fs",
+                        session.autoDelayMillis() / 1000.0)), false);
+        return 1;
+    }
+
+    private static int autoStop(CommandContext<CommandSourceStack> context, boolean enabled)
+            throws CommandSyntaxException {
+        final WorldRuntime runtime = runtime(context);
+        final WorldRegion region = enabledRegion(context);
+        final SubtickSession session = requireSession(context);
+        session.setAutoStopOnBlockChange(enabled);
+        SubtickServerNetworking.broadcast(runtime.level());
+        source(context).sendSuccess(() -> Component.literal(
+                "Subtick autostep stops on block change: " + (enabled ? "ON" : "OFF")
+                        + " for " + region.name()
+                        + (enabled ? "" : " (continues through block changes)")), true);
+        return 1;
     }
 
     private static int visualize(CommandContext<CommandSourceStack> context,

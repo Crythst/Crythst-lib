@@ -62,6 +62,30 @@ class SubtickSessionTest {
     }
 
     @Test
+    void autoStepDefaultsAndTiming() {
+        final SubtickSession session = new SubtickSession("r", BOUNDS, false);
+        assertFalse(session.autoStepEnabled());
+        assertEquals(100, session.autoDelayMillis());
+        assertTrue(session.autoStopOnBlockChange());
+        assertFalse(session.pollAutoStep(1_000_000_000L));
+
+        session.setAutoStep(true);
+        assertTrue(session.pollAutoStep(1_000_000_000L));
+        assertFalse(session.pollAutoStep(1_050_000_000L));
+        assertTrue(session.pollAutoStep(1_100_000_000L));
+
+        session.setAutoDelayMillis(250);
+        session.setAutoStopOnBlockChange(false);
+        assertTrue(session.pollAutoStep(1_150_000_000L));
+        assertFalse(session.pollAutoStep(1_399_000_000L));
+        assertTrue(session.pollAutoStep(1_400_000_000L));
+        assertFalse(session.autoStopOnBlockChange());
+
+        session.setAutoStep(false);
+        assertFalse(session.pollAutoStep(2_000_000_000L));
+    }
+
+    @Test
     void everyUpdateKindHasAnExplicitDistinctPhaseId() {
         final java.util.Set<String> phases = new java.util.HashSet<>();
         for (SubtickKind kind : SubtickKind.values()) {

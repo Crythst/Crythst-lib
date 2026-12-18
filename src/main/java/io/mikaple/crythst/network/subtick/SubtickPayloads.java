@@ -20,7 +20,7 @@ import java.util.List;
  */
 public final class SubtickPayloads {
     /** Bumped when the wire layout changes incompatibly. */
-    public static final int VERSION = 5;
+    public static final int VERSION = 6;
 
     private static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath(Crythst.MOD_ID, path);
@@ -66,6 +66,8 @@ public final class SubtickPayloads {
 
     /** Live snapshot of the active region subtick session. */
     public record StateS2C(String region, boolean active, long update, long tick,
+                           boolean autoStep, int autoDelayMillis,
+                           boolean autoStopOnBlockChange,
                            int totalEvents, List<Event> events)
             implements CustomPacketPayload {
         public static final Type<StateS2C> TYPE =
@@ -76,6 +78,9 @@ public final class SubtickPayloads {
                     buf.writeBoolean(payload.active());
                     buf.writeVarLong(payload.update());
                     buf.writeVarLong(payload.tick());
+                    buf.writeBoolean(payload.autoStep());
+                    buf.writeVarInt(payload.autoDelayMillis());
+                    buf.writeBoolean(payload.autoStopOnBlockChange());
                     buf.writeVarInt(payload.totalEvents());
                     buf.writeVarInt(payload.events().size());
                     for (Event event : payload.events()) {
@@ -87,13 +92,17 @@ public final class SubtickPayloads {
                     final boolean active = buf.readBoolean();
                     final long update = buf.readVarLong();
                     final long tick = buf.readVarLong();
+                    final boolean autoStep = buf.readBoolean();
+                    final int autoDelayMillis = buf.readVarInt();
+                    final boolean autoStopOnBlockChange = buf.readBoolean();
                     final int totalEvents = buf.readVarInt();
                     final int count = buf.readVarInt();
                     final List<Event> events = new ArrayList<>(count);
                     for (int i = 0; i < count; i++) {
                         events.add(Event.CODEC.decode(buf));
                     }
-                    return new StateS2C(region, active, update, tick, totalEvents, events);
+                    return new StateS2C(region, active, update, tick, autoStep,
+                            autoDelayMillis, autoStopOnBlockChange, totalEvents, events);
                 });
 
         public StateS2C {

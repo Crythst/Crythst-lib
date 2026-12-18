@@ -137,7 +137,7 @@ public final class SubtickServerNetworking {
         }
         if (session == null) {
             ServerPlayNetworking.send(player, new SubtickPayloads.StateS2C("", false,
-                    0L, 0L, 0, List.of()));
+                    0L, 0L, false, 100, true, 0, List.of()));
             return;
         }
         final List<SubtickEvent> events = session.events();
@@ -150,7 +150,9 @@ public final class SubtickServerNetworking {
         }
         ServerPlayNetworking.send(player, new SubtickPayloads.StateS2C(
                 session.regionName(), session.active(), session.update(),
-                session.gameTime(), rows.size(), rows));
+                session.gameTime(), session.autoStepEnabled(),
+                session.autoDelayMillis(), session.autoStopOnBlockChange(),
+                rows.size(), rows));
     }
 
     private static void sendScheduledTicks(ServerPlayer player) {

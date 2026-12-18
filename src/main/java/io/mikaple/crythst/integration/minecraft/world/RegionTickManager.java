@@ -202,6 +202,42 @@ public final class RegionTickManager {
             }
         }
         liveSessionsThisTick.clear();
+        tickAutoSteps(level);
+    }
+
+    private void tickAutoSteps(ServerLevel level) {
+        if (subtickSessions.isEmpty()) {
+            return;
+        }
+        final long now = System.nanoTime();
+        for (String name : List.copyOf(subtickSessions.keySet())) {
+            final SubtickSession session = subtickSessions.get(name);
+            if (session == null || !session.active() || !session.autoStepEnabled()
+                    || !session.pollAutoStep(now)) {
+                continue;
+            }
+            final WorldRegion region = runtime.region(name).orElse(null);
+            if (region == null || !region.enabled() || !control(name).frozen()) {
+                continue;
+            }
+            try {
+                final UpdateResult result = stepUpdatesNow(region, 1);
+                if (session.autoStopOnBlockChange() && hasBlockChange(result.events())) {
+                    session.setAutoStep(false);
+                }
+            } catch (RuntimeException error) {
+                session.setAutoStep(false);
+            }
+        }
+    }
+
+    private static boolean hasBlockChange(List<SubtickEvent> events) {
+        for (SubtickEvent event : events) {
+            if (event.kind() == SubtickKind.SET_BLOCK) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -26,6 +26,11 @@ public final class SubtickSession {
     private long revision;
     private List<SubtickEvent> events = new ArrayList<>();
     private String lastSummary = "";
+    public static final int DEFAULT_AUTO_DELAY_MILLIS = 100;
+    private boolean autoStep;
+    private int autoDelayMillis = DEFAULT_AUTO_DELAY_MILLIS;
+    private boolean autoStopOnBlockChange = true;
+    private long nextAutoStepNanos;
 
     public SubtickSession(String regionName, RegionBounds bounds, boolean unfreezeOnStop) {
         this.regionName = Objects.requireNonNull(regionName, "regionName");
@@ -72,6 +77,47 @@ public final class SubtickSession {
 
     public long revision() {
         return revision;
+    }
+
+    public boolean autoStepEnabled() {
+        return autoStep;
+    }
+
+    public int autoDelayMillis() {
+        return autoDelayMillis;
+    }
+
+    public boolean autoStopOnBlockChange() {
+        return autoStopOnBlockChange;
+    }
+
+    public void setAutoStep(boolean enabled) {
+        this.autoStep = enabled;
+        this.nextAutoStepNanos = enabled ? 0L : 0L;
+        this.revision++;
+    }
+
+    public void setAutoDelayMillis(int millis) {
+        this.autoDelayMillis = Math.max(1, millis);
+        this.nextAutoStepNanos = 0L;
+        this.revision++;
+    }
+
+    public void setAutoStopOnBlockChange(boolean stop) {
+        this.autoStopOnBlockChange = stop;
+        this.revision++;
+    }
+
+    /** Returns true when an automatic step is due and schedules the next one. */
+    public boolean pollAutoStep(long nowNanos) {
+        if (!active || !autoStep) {
+            return false;
+        }
+        if (nextAutoStepNanos != 0L && nowNanos < nextAutoStepNanos) {
+            return false;
+        }
+        nextAutoStepNanos = nowNanos + Math.max(1, autoDelayMillis) * 1_000_000L;
+        return true;
     }
 
     public String lastSummary() {
