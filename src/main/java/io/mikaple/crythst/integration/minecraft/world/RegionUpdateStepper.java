@@ -192,6 +192,10 @@ final class RegionUpdateStepper {
      * snapshot of the last executed update.
      */
     RegionTickManager.UpdateResult stepUpdates(int count) {
+        return stepUpdates(count, true);
+    }
+
+    RegionTickManager.UpdateResult stepUpdates(int count, boolean allowNextTick) {
         Objects.requireNonNull(manager, "manager");
         refreshRegion();
         if (bounds == null || settings == null) {
@@ -210,7 +214,7 @@ final class RegionUpdateStepper {
             if (bounds == null || settings == null) {
                 break;
             }
-            final Outcome outcome = stepOneUpdate(session);
+            final Outcome outcome = stepOneUpdate(session, allowNextTick);
             if (!outcome.executed()) {
                 break;
             }
@@ -231,7 +235,7 @@ final class RegionUpdateStepper {
         return result;
     }
 
-    private Outcome stepOneUpdate(SubtickSession session) {
+    private Outcome stepOneUpdate(SubtickSession session, boolean allowNextTick) {
         boolean triedFreshTick = false;
         if (!tickActive) {
             startControlledTick(session);
@@ -245,10 +249,10 @@ final class RegionUpdateStepper {
         while (true) {
             if (phase == Phase.DONE) {
                 finishTick();
-                if (!triedFreshTick) {
+                if (!triedFreshTick && allowNextTick) {
                     // The previous tick just ended: start the next controlled
-                    // tick so pressing Update +1 crosses tick boundaries
-                    // naturally without skipping a press.
+                    // tick so Update +1/autostep crosses tick boundaries
+                    // naturally without skipping.
                     triedFreshTick = true;
                     startControlledTick(session);
                     continue;

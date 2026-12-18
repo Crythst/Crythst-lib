@@ -16,6 +16,7 @@ public final class SubtickClientState {
     private static boolean autoStep;
     private static int autoDelayMillis = 100;
     private static boolean autoStopOnBlockChange = true;
+    private static boolean autoNextTick = true;
     private static int totalEvents;
     private static long revision;
 
@@ -37,6 +38,7 @@ public final class SubtickClientState {
         autoStep = payload.autoStep();
         autoDelayMillis = payload.autoDelayMillis();
         autoStopOnBlockChange = payload.autoStopOnBlockChange();
+        autoNextTick = payload.autoNextTick();
         totalEvents = payload.totalEvents();
         revision++;
     }
@@ -57,6 +59,7 @@ public final class SubtickClientState {
         autoStep = false;
         autoDelayMillis = 100;
         autoStopOnBlockChange = true;
+        autoNextTick = true;
         totalEvents = 0;
         scheduledTicks = List.of();
         scheduledRegion = "";
@@ -104,6 +107,10 @@ public final class SubtickClientState {
 
     public static boolean autoStopOnBlockChange() {
         return autoStopOnBlockChange;
+    }
+
+    public static boolean autoNextTick() {
+        return autoNextTick;
     }
 
     public static int totalEvents() {

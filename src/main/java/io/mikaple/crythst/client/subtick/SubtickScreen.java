@@ -84,6 +84,8 @@ public final class SubtickScreen extends Screen {
                                 + "s"
                                 + " stopOnChange=" + (SubtickClientState.autoStopOnBlockChange()
                                 ? "ON" : "OFF")
+                                + " nextTick=" + (SubtickClientState.autoNextTick()
+                                ? "ON" : "OFF")
                                 + "  events=" + SubtickClientState.events().size()
                                 + "/" + SubtickClientState.totalEvents()
                                 + "  scheduled=" + (SubtickClientState.showScheduled()

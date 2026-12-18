@@ -30,6 +30,7 @@ public final class SubtickSession {
     private boolean autoStep;
     private int autoDelayMillis = DEFAULT_AUTO_DELAY_MILLIS;
     private boolean autoStopOnBlockChange = true;
+    private boolean autoNextTick = true;
     private long nextAutoStepNanos;
 
     public SubtickSession(String regionName, RegionBounds bounds, boolean unfreezeOnStop) {
@@ -89,6 +90,15 @@ public final class SubtickSession {
 
     public boolean autoStopOnBlockChange() {
         return autoStopOnBlockChange;
+    }
+
+    public boolean autoNextTick() {
+        return autoNextTick;
+    }
+
+    public void setAutoNextTick(boolean enabled) {
+        this.autoNextTick = enabled;
+        this.revision++;
     }
 
     public void setAutoStep(boolean enabled) {
