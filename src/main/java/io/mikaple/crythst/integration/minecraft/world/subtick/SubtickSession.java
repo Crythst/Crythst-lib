@@ -78,6 +78,14 @@ public final class SubtickSession {
         return lastSummary;
     }
 
+    /** Begins a new controlled tick: advances the displayed tick and clears the old snapshot. */
+    public void beginTick(long gameTime) {
+        this.gameTime = gameTime;
+        this.nextSequence = 0;
+        this.events = new ArrayList<>();
+        this.revision++;
+    }
+
     /** Begins a fresh live snapshot for the next controlled update/tick. */
     public void beginUpdate(long gameTime) {
         this.gameTime = gameTime;

@@ -25,7 +25,7 @@ public abstract class ServerLevelTickBlockMixin {
             return;
         }
         level.getBlockTicks().schedule(new ScheduledTick<>(
-                block, pos, level.getGameTime() + 1L, TickPriority.NORMAL, 0L));
+                block, pos, level.getGameTime(), TickPriority.NORMAL, 0L));
         callback.cancel();
     }
 }

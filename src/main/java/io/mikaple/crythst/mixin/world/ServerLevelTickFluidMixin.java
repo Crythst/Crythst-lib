@@ -25,7 +25,7 @@ public abstract class ServerLevelTickFluidMixin {
             return;
         }
         level.getFluidTicks().schedule(new ScheduledTick<>(
-                fluid, pos, level.getGameTime() + 1L, TickPriority.NORMAL, 0L));
+                fluid, pos, level.getGameTime(), TickPriority.NORMAL, 0L));
         callback.cancel();
     }
 }
