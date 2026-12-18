@@ -78,6 +78,7 @@ final class RegionUpdateStepper {
     private long chunkCursor;
 
     private boolean tickActive;
+    private boolean tickHadUpdate;
     private long stepTime;
     private Phase phase = Phase.DONE;
     private boolean phasePrepared;
@@ -192,6 +193,11 @@ final class RegionUpdateStepper {
             updates++;
             lastPhase = outcome.phase();
         }
+        if (updates == 0) {
+            // No executable update was found for this step: clear the stale
+            // live snapshot instead of repeatedly reporting the last update.
+            session.clearEvents();
+        }
         final List<io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvent> events =
                 session.events();
         final RegionTickManager.UpdateResult result = new RegionTickManager.UpdateResult(
@@ -210,6 +216,7 @@ final class RegionUpdateStepper {
         final PendingNeighborUpdate pending = pollPending();
         if (pending != null) {
             executePending(session, pending);
+            tickHadUpdate = true;
             return new Outcome(true, pending.subtickKind().phaseId());
         }
         while (true) {
@@ -233,6 +240,7 @@ final class RegionUpdateStepper {
             }
             final String executed = executeNextTopLevel(session);
             if (executed != null) {
+                tickHadUpdate = true;
                 return new Outcome(true, executed);
             }
             phase = phase.next();
@@ -251,6 +259,7 @@ final class RegionUpdateStepper {
         phase = Phase.SCHEDULED_BLOCK;
         phasePrepared = false;
         tickActive = true;
+        tickHadUpdate = false;
         scheduledBlocks.clear();
         scheduledFluids.clear();
         blockEvents.clear();
@@ -273,7 +282,10 @@ final class RegionUpdateStepper {
         rootPending.clear();
         pendingStack.clear();
         addedThisLayer.clear();
-        ticksCompleted++;
+        if (tickHadUpdate) {
+            ticksCompleted++;
+        }
+        tickHadUpdate = false;
     }
 
     private void preparePhase() {
