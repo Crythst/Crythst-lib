@@ -6,10 +6,10 @@ import org.slf4j.LoggerFactory;
 /**
  * Global constants and the shared logger for Crythst.
  *
- * <p>Crythst is a library mod: feature mods depend on it instead of
- * re-implementing structure physics. The public API lives below
- * {@code io.mikaple.crythst.api}; implementation details are kept in
- * {@code io.mikaple.crythst.physics} and its sub-packages.</p>
+ * <p>Crythst is the core library mod: feature mods depend on it for shared
+ * configuration, permissions, player events, world regions, world generation
+ * and render APIs. Physics, structures, portals and their content commands
+ * live in the separate Crythst-quasar project, which depends on Crythst.</p>
  */
 public final class Crythst {
     public static final String MOD_ID = "crythst";

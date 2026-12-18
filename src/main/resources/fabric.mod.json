@@ -24,7 +24,6 @@
   "mixins": [
     "crythst.mixins.json",
     "crythst-client.mixins.json",
-    "crythst-player.mixins.json",
     "crythst-texture.mixins.json"
   ],
   "depends": {

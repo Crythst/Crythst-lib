@@ -7,7 +7,6 @@ import io.mikaple.crythst.api.render.CrythstRenderEvents;
 import io.mikaple.crythst.api.render.RenderContext;
 import io.mikaple.crythst.api.render.RenderPipelines;
 import io.mikaple.crythst.api.render.RenderStage;
-import io.mikaple.crythst.client.render.portal.PortalRenderManager;
 import net.fabricmc.fabric.api.client.rendering.v1.level.AbstractLevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
@@ -39,8 +38,30 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class RenderApiClient {
     private static final AtomicBoolean REGISTERED = new AtomicBoolean();
+    private static final ThreadLocal<Integer> NESTED_DEPTH =
+            ThreadLocal.withInitial(() -> 0);
 
     private RenderApiClient() {
+    }
+
+    /** Marks nested rendering such as a portal destination pass. */
+    public static void beginNestedRender() {
+        NESTED_DEPTH.set(NESTED_DEPTH.get() + 1);
+    }
+
+    /** Restores the nested render depth. */
+    public static void endNestedRender() {
+        final int next = NESTED_DEPTH.get() - 1;
+        if (next <= 0) {
+            NESTED_DEPTH.remove();
+        } else {
+            NESTED_DEPTH.set(next);
+        }
+    }
+
+    /** Whether the current level render is a nested destination pass. */
+    public static boolean isNestedRender() {
+        return NESTED_DEPTH.get() > 0;
     }
 
     public static void register() {
@@ -109,7 +130,7 @@ public final class RenderApiClient {
         CrythstRenderEvents.fireRenderStage(new RenderContext(
                 RenderStage.BEFORE_LEVEL_EXTRACT, gameRenderer, levelRenderer, levelState,
                 level, camera, tick, level == null ? 0L : level.getGameTime(),
-                PortalRenderManager.isDestinationExtracting(), null, null, null));
+                isNestedRender(), null, null, null));
     }
 
     private static void dispatchEndExtraction(LevelExtractionContext context) {
@@ -123,7 +144,7 @@ public final class RenderApiClient {
                 RenderStage.AFTER_LEVEL_EXTRACT, context.gameRenderer(),
                 context.levelRenderer(), context.levelState(), level, context.camera(),
                 partialTick, level == null ? 0L : level.getGameTime(),
-                PortalRenderManager.isDestinationExtracting(), null, null, null));
+                isNestedRender(), null, null, null));
     }
 
     private static void dispatch(RenderStage stage, AbstractLevelRenderContext context,
@@ -141,6 +162,6 @@ public final class RenderApiClient {
         CrythstRenderEvents.fireRenderStage(new RenderContext(
                 stage, context.gameRenderer(), context.levelRenderer(), context.levelState(),
                 level, camera, partialTick, level == null ? 0L : level.getGameTime(),
-                PortalRenderManager.isDestinationExtracting(), renderPass, collector, poseStack));
+                isNestedRender(), renderPass, collector, poseStack));
     }
 }

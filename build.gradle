@@ -27,13 +27,6 @@ repositories {
     }
 }
 
-configurations {
-    // Native libraries are unpacked into our own jar, so the loader can pick the
-    // right binary for desktops *and* Android launchers (FCL, PojavLauncher, ...).
-    bulletNatives
-    bulletAndroidNatives
-}
-
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
 
@@ -42,37 +35,6 @@ dependencies {
 
     // JOML ships with Minecraft; it is part of our public API.
     api "org.joml:joml:1.10.8"
-
-    // Create-Fly is optional. Compile against the local build when present so
-    // the Create compatibility layer can use direct types; never bundle it.
-    // Override with -Pcreate_fly_jar=/absolute/path/create-fly.jar.
-    def createFlyJar = providers.gradleProperty('create_fly_jar').getOrElse(
-            "${rootDir}/../Create-Fly/build/libs/create-fly-26.3-6.0.9-1.jar")
-    if (file(createFlyJar).isFile()) {
-        compileOnly files(createFlyJar)
-    } else {
-        compileOnly("com.github.LyXith:create-fly-fly:pack-26.3-latest") {
-            transitive = false
-        }
-    }
-
-    // libbulletjme JVM library. All seven desktop artifact IDs contain the same
-    // classes; Linux64 is used as the canonical one.
-    implementation("com.github.stephengold:Libbulletjme-Linux64:${libbulletjme_version}") {
-        transitive = false
-    }
-    include("com.github.stephengold:Libbulletjme-Linux64:${libbulletjme_version}")
-
-    // Desktop natives (release builds). Extract every supported platform.
-    bulletNatives "com.github.stephengold:Libbulletjme-Linux64:${libbulletjme_version}:${libbulletjme_native_flavour}"
-    bulletNatives "com.github.stephengold:Libbulletjme-Linux_ARM64:${libbulletjme_version}:${libbulletjme_native_flavour}"
-    bulletNatives "com.github.stephengold:Libbulletjme-Windows64:${libbulletjme_version}:${libbulletjme_native_flavour}"
-    bulletNatives "com.github.stephengold:Libbulletjme-Windows_ARM64:${libbulletjme_version}:${libbulletjme_native_flavour}"
-    bulletNatives "com.github.stephengold:Libbulletjme-MacOSX64:${libbulletjme_version}:${libbulletjme_native_flavour}"
-    bulletNatives "com.github.stephengold:Libbulletjme-MacOSX_ARM64:${libbulletjme_version}:${libbulletjme_native_flavour}"
-
-    // Android ABIs (FCL/Pojav-style launchers). The AAR exposes jni/<abi>/*.so.
-    bulletAndroidNatives "com.github.stephengold:Libbulletjme-Android:${libbulletjme_version}:${libbulletjme_native_flavour}@aar"
 
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -104,41 +66,7 @@ loom {
     }
 }
 
-def generatedNativeResources = layout.buildDirectory.dir('generated/native-resources')
-def unpackedAndroidAar = layout.buildDirectory.dir('tmp/android-aar')
-
-tasks.register('unpackAndroidAar', Copy) {
-    from({ configurations.bulletAndroidNatives.collect { zipTree(it) } }) {
-        include 'jni/**'
-    }
-    into unpackedAndroidAar
-}
-
-tasks.register('collectNativeLibraries', Copy) {
-    dependsOn tasks.named('unpackAndroidAar')
-
-    from({ configurations.bulletNatives.collect { zipTree(it) } }) {
-        include 'native/**'
-    }
-    from(unpackedAndroidAar) {
-        include 'jni/**'
-        eachFile { details ->
-            details.path = details.path.replaceFirst('^jni/', 'native/android/')
-        }
-    }
-    into generatedNativeResources
-}
-
-sourceSets {
-    main {
-        resources {
-            srcDir generatedNativeResources
-        }
-    }
-}
-
 tasks.named('processResources').configure {
-    dependsOn tasks.named('collectNativeLibraries')
     def properties = [
             version            : project.version,
             mod_id             : project.mod_id,
@@ -159,12 +87,6 @@ tasks.named('processResources').configure {
 tasks.withType(JavaCompile).configureEach {
     options.release = java_version as int
     options.encoding = 'UTF-8'
-}
-
-tasks.named('sourcesJar').configure {
-    dependsOn tasks.named('collectNativeLibraries')
-    // Sources jars never need platform binaries.
-    exclude 'native/**'
 }
 
 jar {
@@ -202,6 +124,4 @@ tasks.register('devJar', Zip) {
 
 test {
     useJUnitPlatform()
-    // Native smoke tests need the unpacked bulletjme binaries.
-    dependsOn tasks.named('collectNativeLibraries')
 }
