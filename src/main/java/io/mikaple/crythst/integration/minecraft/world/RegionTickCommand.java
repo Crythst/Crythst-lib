@@ -279,6 +279,7 @@ public final class RegionTickCommand {
                         + (session == null ? "" : " update=" + session.update()
                         + " tick=" + session.gameTime()
                         + " events=" + session.eventCount()
+                        + " pendingUpdates=" + manager.pendingUpdates(region.name())
                         + " frozen=" + runtime.tickControl(region.name()).frozen())),
                 false);
         if (session == null) {
@@ -320,7 +321,10 @@ public final class RegionTickCommand {
                 manager.stepUpdatesNow(region, count);
         SubtickServerNetworking.broadcast(runtime.level());
         source(context).sendSuccess(() -> Component.literal(
-                "Subtick " + region.name() + " update-by-update | " + result.summary()), true);
+                "Subtick " + region.name() + " update-by-update | " + result.summary()
+                        + (result.updates() == 0
+                        ? " (no pending updates; place/change a block or schedule a tick inside the region)"
+                        : "")), true);
         final List<SubtickEvent> events = result.events();
         if (!events.isEmpty()) {
             final SubtickEvent last = events.get(events.size() - 1);
@@ -365,7 +369,9 @@ public final class RegionTickCommand {
                 "Region " + region.name() + " " + control.describe()), false);
         source(context).sendSuccess(() -> Component.literal(
                 "  subtick=" + (session == null ? "inactive"
-                        : "active update=" + session.update() + " events=" + session.eventCount())), false);
+                        : "active update=" + session.update() + " events=" + session.eventCount()
+                        + " pendingUpdates=" + runtime.tickManager()
+                        .pendingUpdates(region.name()))), false);
         source(context).sendSuccess(() -> Component.literal(
                 "  enabled=" + region.enabled()
                         + " auto=" + region.tickSettings().autoTick()

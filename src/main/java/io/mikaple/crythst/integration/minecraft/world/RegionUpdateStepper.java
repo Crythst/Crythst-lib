@@ -129,6 +129,15 @@ final class RegionUpdateStepper {
         }
     }
 
+    /** Captures a neighbour/shape update caused by an external action while frozen. */
+    void enqueueExternal(PendingNeighborUpdate update) {
+        rootPending.addLast(update);
+    }
+
+    int pendingCount() {
+        return rootPending.size() + pendingStack.size() + addedThisLayer.size();
+    }
+
     /** Discards all pending work for this stepper. */
     void reset() {
         tickActive = false;
@@ -256,9 +265,9 @@ final class RegionUpdateStepper {
         blockEvents.clear();
         entities.clear();
         blockEntities.clear();
-        rootPending.clear();
-        pendingStack.clear();
-        addedThisLayer.clear();
+        // Do not clear rootPending/pendingStack/addedThisLayer here: external
+        // block placement while frozen queues updates before the next tick
+        // starts, and those must be executed by the following step.
     }
 
     private void finishTick() {

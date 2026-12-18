@@ -633,16 +633,44 @@ public final class RegionTickManager {
         return List.copyOf(regions);
     }
 
-    /** Captures a neighbour/shape update while a stepper executes an update. */
+    /**
+     * Captures a neighbour/shape update emitted by an executed update or by
+     * external block placement inside a frozen live subtick region. Capturing
+     * during external placement lets the next {@code subtick step} advance the
+     * resulting updates one at a time instead of running them immediately.
+     */
     public boolean capturePendingUpdate(ServerLevel level, PendingNeighborUpdate update) {
-        final RegionUpdateStepper stepper = activeStepper;
-        if (stepper == null || level != runtime.level() || !stepper.capturing()
-                || update == null || stepper.bounds() == null
-                || !stepper.bounds().contains(update.pos())) {
+        if (level != runtime.level() || update == null || subtickSessions.isEmpty()) {
             return false;
         }
-        stepper.enqueuePending(update);
-        return true;
+        final RegionUpdateStepper stepper = activeStepper;
+        if (stepper != null && stepper.capturing()
+                && stepper.bounds() != null && stepper.bounds().contains(update.pos())) {
+            stepper.enqueuePending(update);
+            return true;
+        }
+        for (SubtickSession session : subtickSessions.values()) {
+            if (!session.active()) {
+                continue;
+            }
+            final RegionTickControl sessionControl = controls.get(session.regionName());
+            if (sessionControl == null || !sessionControl.frozen()
+                    || !session.bounds().contains(update.pos())) {
+                continue;
+            }
+            final RegionUpdateStepper target = steppers.computeIfAbsent(
+                    session.regionName(), name -> new RegionUpdateStepper(
+                            this, name, runtime.clock(name).chunkCursor()));
+            target.enqueueExternal(update);
+            return true;
+        }
+        return false;
+    }
+
+    /** Pending deferred updates waiting for the next subtick step. */
+    public int pendingUpdates(String regionName) {
+        final RegionUpdateStepper stepper = steppers.get(regionName);
+        return stepper == null ? 0 : stepper.pendingCount();
     }
 
     void enterStepper(RegionUpdateStepper stepper) {
