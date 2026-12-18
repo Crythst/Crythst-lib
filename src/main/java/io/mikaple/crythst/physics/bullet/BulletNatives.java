@@ -29,6 +29,13 @@ public final class BulletNatives {
     public static final String LIBRARY_NAME = "bulletjme";
     private static final Object LOCK = new Object();
 
+    static {
+        // libbulletjme logs every rigid-body creation at JUL INFO level,
+        // which becomes very noisy while physics structures are rebuilt.
+        java.util.logging.Logger.getLogger("com.jme3.bullet.objects.PhysicsRigidBody")
+                .setLevel(java.util.logging.Level.WARNING);
+    }
+
     private static volatile boolean loaded;
     private static volatile String loadedFrom;
 
