@@ -18,8 +18,6 @@ public enum SubtickKind {
     SCHEDULED_BLOCK("scheduled_block"),
     /** A scheduled fluid tick executed by {@code ServerLevel#tickFluid}. */
     SCHEDULED_FLUID("scheduled_fluid"),
-    /** One random block/fluid tick position inside a chunk. */
-    RANDOM_TICK("random_tick"),
     /** A scheduled block or fluid tick entering the pending queue. */
     ADD_SCHEDULED_TICK("add_scheduled_tick"),
     /** A direct block-state change through {@code Level#setBlock}. */
@@ -57,7 +55,6 @@ public enum SubtickKind {
             case ADD_SCHEDULED_TICK -> "schedule_enqueue";
             case NEIGHBOR -> "neighbor_update";
             case SHAPE -> "shape_update";
-            case RANDOM_TICK -> "random_tick";
             case SET_BLOCK -> "set_block";
             case BLOCK_EVENT -> "block_event";
             case ENTITY_TICK -> "entity_tick";

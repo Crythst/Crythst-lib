@@ -14,7 +14,6 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Display;
@@ -26,9 +25,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.TickingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.material.Fluid;
-import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.level.redstone.ExperimentalRedstoneUtils;
 import net.minecraft.world.level.redstone.NeighborUpdater;
@@ -48,8 +45,9 @@ import java.util.Objects;
  * Executes a frozen region tick as individually steppable updates.
  *
  * <p>One call to {@link #stepUpdates} advances a single update: a neighbour or
- * shape update, a scheduled block/fluid tick, one random block/fluid tick
- * position, a block event, an entity tick or a block-entity ticker tick.
+ * shape update, a scheduled block/fluid tick, a block event, an entity tick
+ * or a block-entity ticker tick. Random ticks are intentionally not part of
+ * subtick stepping.
  * Neighbour/shape updates triggered by an executed update are captured through
  * vanilla's {@code CollectingNeighborUpdater} entry points and deferred into
  * the cursor's pending stack, preserving vanilla's update ordering while
@@ -61,7 +59,6 @@ final class RegionUpdateStepper {
     private enum Phase {
         SCHEDULED_BLOCK,
         SCHEDULED_FLUID,
-        RANDOM_TICK,
         BLOCK_EVENT,
         ENTITY_TICK,
         BLOCK_ENTITY_TICK,
@@ -88,8 +85,6 @@ final class RegionUpdateStepper {
 
     private final Deque<ScheduledTick<?>> scheduledBlocks = new ArrayDeque<>();
     private final Deque<ScheduledTick<?>> scheduledFluids = new ArrayDeque<>();
-    private final Deque<RandomChunkCursor> randomChunks = new ArrayDeque<>();
-    private RandomChunkCursor activeRandomChunk;
     private final Deque<BlockEventData> blockEvents = new ArrayDeque<>();
     private final Deque<Entity> entities = new ArrayDeque<>();
     private final Deque<BlockEntityTask> blockEntities = new ArrayDeque<>();
@@ -145,8 +140,6 @@ final class RegionUpdateStepper {
         phasePrepared = false;
         scheduledBlocks.clear();
         scheduledFluids.clear();
-        randomChunks.clear();
-        activeRandomChunk = null;
         blockEvents.clear();
         entities.clear();
         blockEntities.clear();
@@ -260,8 +253,6 @@ final class RegionUpdateStepper {
         tickActive = true;
         scheduledBlocks.clear();
         scheduledFluids.clear();
-        randomChunks.clear();
-        activeRandomChunk = null;
         blockEvents.clear();
         entities.clear();
         blockEntities.clear();
@@ -276,8 +267,6 @@ final class RegionUpdateStepper {
         phasePrepared = false;
         scheduledBlocks.clear();
         scheduledFluids.clear();
-        randomChunks.clear();
-        activeRandomChunk = null;
         blockEvents.clear();
         entities.clear();
         blockEntities.clear();
@@ -299,13 +288,6 @@ final class RegionUpdateStepper {
                 scheduledFluids.clear();
                 scheduledFluids.addAll(RegionTickManager.collectDueScheduledTicks(
                         level, bounds, stepTime, true));
-            }
-            case RANDOM_TICK -> {
-                randomChunks.clear();
-                activeRandomChunk = null;
-                if (settings.randomTicks()) {
-                    prepareRandomChunks();
-                }
             }
             case BLOCK_EVENT -> {
                 blockEvents.clear();
@@ -332,29 +314,6 @@ final class RegionUpdateStepper {
             case DONE -> {
             }
         }
-    }
-
-    private void prepareRandomChunks() {
-        final long totalChunks = bounds.chunkCount();
-        if (totalChunks <= 0L) {
-            return;
-        }
-        final int budget = (int) Math.min(totalChunks, settings.maxChunksPerTick());
-        final int speed = Math.max(0, RegionTickService.randomTickSpeed(level));
-        final long start = Math.floorMod(chunkCursor, totalChunks);
-        final int chunksX = bounds.chunkCountX();
-        for (int i = 0; i < budget; i++) {
-            final long index = (start + i) % totalChunks;
-            final int chunkX = bounds.chunkMinX() + (int) (index % chunksX);
-            final int chunkZ = bounds.chunkMinZ() + (int) (index / chunksX);
-            final LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
-            if (chunk != null) {
-                randomChunks.addLast(new RandomChunkCursor(chunk, speed));
-            }
-        }
-        chunkCursor = (start + budget) % totalChunks;
-        manager.runtime().setClock(regionName,
-                new WorldRuntime.RegionClock(level.getGameTime(), chunkCursor));
     }
 
     private void prepareBlockEntities() {
@@ -413,14 +372,6 @@ final class RegionUpdateStepper {
                     }
                 }
                 return null;
-            }
-            case RANDOM_TICK -> {
-                final RandomAction action = nextRandomAction();
-                if (action == null) {
-                    return null;
-                }
-                executeRandomAction(session, action);
-                return SubtickKind.RANDOM_TICK.phaseId();
             }
             case BLOCK_EVENT -> {
                 while (!blockEvents.isEmpty()) {
@@ -636,57 +587,6 @@ final class RegionUpdateStepper {
         return true;
     }
 
-    private RandomAction nextRandomAction() {
-        while (true) {
-            if (activeRandomChunk == null) {
-                if (randomChunks.isEmpty()) {
-                    return null;
-                }
-                activeRandomChunk = randomChunks.pollFirst();
-            }
-            if (level.getChunkSource().getChunkNow(
-                    activeRandomChunk.chunk.getPos().getMinBlockX() >> 4,
-                    activeRandomChunk.chunk.getPos().getMinBlockZ() >> 4)
-                    != activeRandomChunk.chunk) {
-                activeRandomChunk = null;
-                continue;
-            }
-            final RandomAction action = activeRandomChunk.next();
-            if (action != null) {
-                return action;
-            }
-            activeRandomChunk = null;
-        }
-    }
-
-    private void executeRandomAction(SubtickSession session, RandomAction action) {
-        beginExecution(session, false);
-        try {
-            if (action.precipitation()) {
-                SubtickEvents.recordRandomTick(level, action.pos(), null,
-                        "precipitation pos=" + action.pos().toShortString());
-                try (RegionTickHooks.Guard ignored = RegionTickHooks.forcedTick()) {
-                    level.tickPrecipitation(action.pos());
-                }
-            } else {
-                final BlockState state = action.state();
-                final FluidState fluid = state.getFluidState();
-                SubtickEvents.recordRandomTick(level, action.pos(), state.getBlock(),
-                        "state=" + state + " fluid=" + fluid);
-                try (RegionTickHooks.Guard ignored = RegionTickHooks.forcedTick()) {
-                    if (state.isRandomlyTicking()) {
-                        state.randomTick(level, action.pos(), level.getRandom());
-                    }
-                    if (fluid.isRandomlyTicking()) {
-                        fluid.randomTick(level, action.pos(), level.getRandom());
-                    }
-                }
-            }
-        } finally {
-            endExecution();
-        }
-    }
-
     private void beginExecution(SubtickSession session, boolean pending) {
         session.beginUpdate(stepTime);
         executingPending = pending;
@@ -706,69 +606,4 @@ final class RegionUpdateStepper {
     private record BlockEntityTask(BlockPos pos, TickingBlockEntity ticker) {
     }
 
-    private record RandomAction(BlockPos pos, BlockState state, boolean precipitation) {
-    }
-
-    private final class RandomChunkCursor {
-        private final LevelChunk chunk;
-        private final int speed;
-        private final int minX;
-        private final int minZ;
-        private final LevelChunkSection[] sections;
-        private int precipitationIndex;
-        private int sectionIndex;
-        private int tickIndex;
-        private int sectionBottom;
-        private boolean sectionEntered;
-
-        private RandomChunkCursor(LevelChunk chunk, int speed) {
-            this.chunk = chunk;
-            this.speed = speed;
-            this.minX = chunk.getPos().getMinBlockX();
-            this.minZ = chunk.getPos().getMinBlockZ();
-            this.sections = chunk.getSections();
-        }
-
-        private RandomAction next() {
-            while (!precipitationDone()) {
-                precipitationIndex++;
-                if (level.getRandom().nextInt(48) == 0) {
-                    return new RandomAction(
-                            level.getBlockRandomPos(minX, 0, minZ, 15), null, true);
-                }
-            }
-            while (sectionIndex < sections.length) {
-                if (!sectionEntered) {
-                    if (!sections[sectionIndex].isRandomlyTicking()) {
-                        sectionIndex++;
-                        continue;
-                    }
-                    sectionBottom = SectionPos.sectionToBlockCoord(
-                            chunk.getSectionYFromSectionIndex(sectionIndex));
-                    sectionEntered = true;
-                    tickIndex = 0;
-                }
-                while (tickIndex < speed) {
-                    tickIndex++;
-                    final BlockPos pos = level.getBlockRandomPos(
-                            minX, sectionBottom, minZ, 15);
-                    final BlockState state = sections[sectionIndex].getBlockState(
-                            pos.getX() - minX,
-                            pos.getY() - sectionBottom,
-                            pos.getZ() - minZ);
-                    if (state.isRandomlyTicking()
-                            || state.getFluidState().isRandomlyTicking()) {
-                        return new RandomAction(pos, state, false);
-                    }
-                }
-                sectionIndex++;
-                sectionEntered = false;
-            }
-            return null;
-        }
-
-        private boolean precipitationDone() {
-            return precipitationIndex >= speed;
-        }
-    }
 }

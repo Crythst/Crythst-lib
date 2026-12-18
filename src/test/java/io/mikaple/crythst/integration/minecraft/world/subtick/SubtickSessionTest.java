@@ -71,7 +71,6 @@ class SubtickSessionTest {
         assertEquals("scheduled_fluid", SubtickKind.SCHEDULED_FLUID.phaseId());
         assertEquals("neighbor_update", SubtickKind.NEIGHBOR.phaseId());
         assertEquals("shape_update", SubtickKind.SHAPE.phaseId());
-        assertEquals("random_tick", SubtickKind.RANDOM_TICK.phaseId());
         assertEquals("set_block", SubtickKind.SET_BLOCK.phaseId());
         assertEquals("block_event", SubtickKind.BLOCK_EVENT.phaseId());
         assertEquals("entity_tick", SubtickKind.ENTITY_TICK.phaseId());

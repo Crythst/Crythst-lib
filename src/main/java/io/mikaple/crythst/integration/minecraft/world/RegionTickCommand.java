@@ -45,9 +45,10 @@ import java.util.List;
  * <p>Steps are executed immediately and synchronously by the level's
  * {@link RegionTickManager}; they do not wait for the next vanilla server tick.
  * Subtick mode is live and steps one update at a time (neighbour/shape update,
- * scheduled block/fluid tick, random tick position, block event, entity tick or
- * block-entity tick). Each update exposes its explicit phase and resulting
- * block-state changes in the current live snapshot; no history is recorded.</p>
+ * scheduled block/fluid tick, block event, entity tick or block-entity tick;
+ * random ticks are excluded). Each update exposes its explicit phase and
+ * resulting block-state changes in the current live snapshot; no history is
+ * recorded.</p>
  */
 public final class RegionTickCommand {
     private static final SimpleCommandExceptionType ERROR_UNKNOWN =

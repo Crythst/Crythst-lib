@@ -135,13 +135,6 @@ public final class SubtickEvents {
         record(level, kind, pos, null, subject, kind.phaseId(), 0, "");
     }
 
-    /** Records one random block/fluid tick action. */
-    public static void recordRandomTick(ServerLevel level, BlockPos pos, Object subject,
-                                        String detail) {
-        record(level, SubtickKind.RANDOM_TICK, pos, null, subject,
-                SubtickKind.RANDOM_TICK.phaseId(), 0, detail);
-    }
-
     /** Records a scheduled tick entering the pending queue. */
     public static void recordScheduledEnqueue(ServerLevel level, ScheduledTick<?> tick) {
         if (level == null || tick == null) {
