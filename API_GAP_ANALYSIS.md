@@ -172,8 +172,7 @@ structure pose directly. This is simpler and was chosen deliberately, but it mea
 A clean native API can cover the **semantic operations** (assemble, query, force,
 constraint), but CA's code must be ported to that API. A binary drop-in replacement for
 unmodified CA would require `dev.ryanhcode.sable.*` shims **including internal plot/render
-classes**, which is effectively reimplementing Sable and conflicts with the project's
-independent-implementation policy.
+classes**, which is outside the current native API scope.
 
 ---
 
@@ -238,8 +237,8 @@ independent-implementation policy.
   entities, client sync and rendering.
 - Stage B: medium; constraints are the main new physics work.
 - Stage C: medium-large; render/network compatibility is the risky part.
-- Drop-in binary compatibility with unmodified CA: very high risk and license-sensitive;
-  not recommended under the current "native API only" decision.
+- Drop-in binary compatibility with unmodified CA: very high risk and outside the
+  current "native API only" decision; not recommended.
 
 The realistic target is: **Crythst-native port of Create Aeronautics / EnderTech**, with
 a stable API that covers the same operations. It is not achievable by adding a few

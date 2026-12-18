@@ -152,7 +152,7 @@
 
 - [x] **跨边界图**：structure↔host / structure↔structure redstone、neighbour、hopper、fluid、game event；旋转/缩放面映射仍是主导轴近似。
 - [~] **AI / pathfinding**：结构感知 `PathNavigationRegion`/节点评估已实现；minecart/boat、任意模组直接 `Level` 查询仍缺。
-- [ ] **完整结构 `Level` 视图**：`StructureLevelView` 已有，但 Sable 式 plot/sub-level、chunk holder、光照/pathfinding 集成仍缺。
+- [ ] **完整结构 `Level` 视图**：`StructureLevelView` 已有，但完整 plot/sub-level、chunk holder、光照/pathfinding 集成仍缺。
 - [x] **完整 6-DOF 约束 + 约束持久化**：每轴限位/电机、Bullet 映射、按结构 UUID + 局部锚点保存。
 - [x] **多人结构 BE NBT / 动画 / 告示牌同步**：protocol v3 分片/dirty 更新；超限条目回退模型。
 - [x] **自定义 fallback 破坏的 drops/stats**：已生成 vanilla drops、工具耐久和挖掘统计；XP 仍由 redirect 路径负责。
