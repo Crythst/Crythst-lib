@@ -1,11 +1,11 @@
 package io.mikaple.crythst.integration.minecraft.blueprint;
 
-import net.minecraft.server.permissions.PermissionCheck;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.context.CommandContext;
 import io.mikaple.crythst.api.blueprint.Blueprint;
 import io.mikaple.crythst.api.blueprint.BlueprintReader;
+import io.mikaple.crythst.api.perm.CrythstPermissions;
 import io.mikaple.crythst.api.world.WorldEditOptions;
 import io.mikaple.crythst.api.world.WorldEditResult;
 import io.mikaple.crythst.integration.minecraft.CommandSuggestions;
@@ -37,6 +37,9 @@ import java.util.stream.Stream;
  */
 public final class BlueprintCommand {
     private static final int SUGGESTION_LIMIT = 100;
+    private static final String NODE_ROOT = "crythst.blueprint";
+    private static final String NODE_READ = NODE_ROOT + ".read";
+    private static final String NODE_PASTE = NODE_ROOT + ".paste";
 
     private BlueprintCommand() {
     }
@@ -46,13 +49,17 @@ public final class BlueprintCommand {
                                 CommandBuildContext buildContext,
                                 Commands.CommandSelection selection) {
         final var root = dispatcher.register(Commands.literal("blueprint")
-                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                .then(Commands.literal("list").executes(BlueprintCommand::listFiles))
+                .requires(CrythstPermissions.requireAny(NODE_ROOT, NODE_READ, NODE_PASTE))
+                .then(Commands.literal("list")
+                        .requires(CrythstPermissions.requireAny(NODE_ROOT, NODE_READ))
+                        .executes(BlueprintCommand::listFiles))
                 .then(Commands.literal("read")
+                        .requires(CrythstPermissions.requireAny(NODE_ROOT, NODE_READ))
                         .then(Commands.argument("file", StringArgument.string())
                                 .suggests(CommandSuggestions.serverOnly(BlueprintCommand::suggestFiles))
                                 .executes(BlueprintCommand::readInfo)))
                 .then(Commands.literal("paste")
+                        .requires(CrythstPermissions.requireAny(NODE_ROOT, NODE_PASTE))
                         .then(Commands.argument("file", StringArgument.string())
                                 .suggests(CommandSuggestions.serverOnly(BlueprintCommand::suggestFiles))
                                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -72,7 +79,7 @@ public final class BlueprintCommand {
         // alias.
         if (!creativeBlueprintCommandsPresent()) {
             dispatcher.register(Commands.literal("schem")
-                    .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                    .requires(CrythstPermissions.requireAny(NODE_ROOT, NODE_READ, NODE_PASTE))
                     .redirect(root));
         }
     }

@@ -1,6 +1,5 @@
 package io.mikaple.crythst.integration.minecraft.world;
 
-import net.minecraft.server.permissions.PermissionCheck;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.arguments.FloatArgument;
 import net.minecraft.commands.arguments.IntegerArgument;
@@ -9,6 +8,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import io.mikaple.crythst.api.perm.CrythstPermissions;
 import io.mikaple.crythst.api.world.RegionTickSchedule;
 import io.mikaple.crythst.api.world.WorldRegion;
 import io.mikaple.crythst.integration.minecraft.CommandSuggestions;
@@ -81,7 +81,8 @@ public final class RegionTickCommand {
 
     private static LiteralArgumentBuilder<CommandSourceStack> root() {
         return Commands.literal("regiontick")
-                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                .requires(CrythstPermissions.requireAny(
+                        "crythst.world.region", "crythst.world.region.tick"))
                 .then(Commands.argument("region", StringArgument.word())
                         .suggests(CommandSuggestions.serverOnly((server, source, builder) ->
                                 SuggestionContext.suggest(

@@ -1,6 +1,5 @@
 package io.mikaple.crythst.integration.minecraft.world;
 
-import net.minecraft.server.permissions.PermissionCheck;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.StringArgument;
@@ -9,6 +8,7 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import io.mikaple.crythst.api.perm.CrythstPermissions;
 import io.mikaple.crythst.api.world.FillMode;
 import io.mikaple.crythst.api.world.RegionAttributes;
 import io.mikaple.crythst.api.world.RegionBounds;
@@ -55,6 +55,23 @@ public final class WorldCommand {
             new SimpleCommandExceptionType(Component.literal(
                     "unknown fill mode (expected replace, hollow, outline or keep)"));
     private static final int LIST_LIMIT = 50;
+    private static final String NODE_WORLD = "crythst.world";
+    private static final String NODE_REGION = NODE_WORLD + ".region";
+    private static final String NODE_SAVES = NODE_WORLD + ".saves";
+    private static final String NODE_BACKEND = NODE_WORLD + ".backend";
+    private static final String NODE_STATUS = NODE_WORLD + ".status";
+    private static final String NODE_SET = NODE_WORLD + ".set";
+    private static final String NODE_FILL = NODE_WORLD + ".fill";
+    private static final String NODE_CLONE = NODE_WORLD + ".clone";
+    private static final String NODE_CLEAR = NODE_WORLD + ".clear";
+    private static final String[] WORLD_NODES = {
+            NODE_WORLD, NODE_BACKEND, NODE_STATUS,
+            NODE_REGION, NODE_REGION + ".create", NODE_REGION + ".remove",
+            NODE_REGION + ".list", NODE_REGION + ".info", NODE_REGION + ".setattr",
+            NODE_REGION + ".enable", NODE_REGION + ".disable",
+            NODE_SET, NODE_FILL, NODE_CLONE, NODE_CLEAR,
+            NODE_SAVES, NODE_SAVES + ".list", NODE_SAVES + ".delete"
+    };
 
     private WorldCommand() {
     }
@@ -65,29 +82,37 @@ public final class WorldCommand {
                                 Commands.CommandSelection selection) {
         final var primary = dispatcher.register(buildRoot(buildContext));
         dispatcher.register(Commands.literal("world")
-                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                .requires(CrythstPermissions.requireAny(WORLD_NODES))
                 .redirect(primary));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> buildRoot(
             CommandBuildContext buildContext) {
         return Commands.literal("crythstworld")
-                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                .requires(CrythstPermissions.requireAny(WORLD_NODES))
                 .then(regionNode())
                 .then(editNode(buildContext))
-                .then(Commands.literal("backend").executes(WorldCommand::backend))
-                .then(Commands.literal("status").executes(WorldCommand::status))
+                .then(Commands.literal("backend")
+                        .requires(CrythstPermissions.requireAny(NODE_WORLD, NODE_BACKEND))
+                        .executes(WorldCommand::backend))
+                .then(Commands.literal("status")
+                        .requires(CrythstPermissions.requireAny(NODE_WORLD, NODE_STATUS))
+                        .executes(WorldCommand::status))
                 .then(savesNode());
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> regionNode() {
         return Commands.literal("region")
                 .then(Commands.literal("create")
+                        .requires(CrythstPermissions.requireAny(
+                                NODE_WORLD, NODE_REGION, NODE_REGION + ".create"))
                         .then(regionName("name")
                                 .then(Commands.argument("from", ColumnPosArgument.columnPos())
                                         .then(Commands.argument("to", ColumnPosArgument.columnPos())
                                                 .executes(WorldCommand::createRegionFromColumns)))))
                 .then(Commands.literal("create-exact")
+                        .requires(CrythstPermissions.requireAny(
+                                NODE_WORLD, NODE_REGION, NODE_REGION + ".create"))
                         .then(regionName("name")
                                 .then(Commands.argument("west", IntegerArgument.integer())
                                         .then(Commands.argument("north", IntegerArgument.integer())
@@ -97,31 +122,46 @@ public final class WorldCommand {
                                                                         .then(Commands.argument("maxY",
                                                                                         IntegerArgument.integer())
                                                                                 .executes(WorldCommand::createRegion)))))))))
-                .then(Commands.literal("list").executes(WorldCommand::listRegions))
+                .then(Commands.literal("list")
+                        .requires(CrythstPermissions.requireAny(
+                                NODE_WORLD, NODE_REGION, NODE_REGION + ".list"))
+                        .executes(WorldCommand::listRegions))
                 .then(Commands.literal("remove")
+                        .requires(CrythstPermissions.requireAny(
+                                NODE_WORLD, NODE_REGION, NODE_REGION + ".remove"))
                         .then(regionName("name").executes(WorldCommand::removeRegion)))
                 .then(Commands.literal("info")
+                        .requires(CrythstPermissions.requireAny(
+                                NODE_WORLD, NODE_REGION, NODE_REGION + ".info"))
                         .then(regionName("name").executes(WorldCommand::regionInfo)))
                 .then(Commands.literal("setattr")
+                        .requires(CrythstPermissions.requireAny(
+                                NODE_WORLD, NODE_REGION, NODE_REGION + ".setattr"))
                         .then(regionName("name")
                                 .then(Commands.argument("key", StringArgument.word())
                                         .then(Commands.argument("value", StringArgument.string())
                                                 .executes(WorldCommand::setAttribute)))))
                 .then(Commands.literal("enable")
+                        .requires(CrythstPermissions.requireAny(
+                                NODE_WORLD, NODE_REGION, NODE_REGION + ".enable"))
                         .then(regionName("name").executes(ctx -> setEnabled(ctx, true))))
                 .then(Commands.literal("disable")
+                        .requires(CrythstPermissions.requireAny(
+                                NODE_WORLD, NODE_REGION, NODE_REGION + ".disable"))
                         .then(regionName("name").executes(ctx -> setEnabled(ctx, false))));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> editNode(
             CommandBuildContext buildContext) {
         return Commands.literal("set")
+                .requires(CrythstPermissions.requireAny(NODE_WORLD, NODE_SET))
                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                         .then(Commands.argument("block", BlockStateArgument.block())
                                 .executes(ctx -> setBlock(ctx, WorldEditOptions.defaults()))
                                 .then(flagsArgument()
                                         .executes(ctx -> setBlock(ctx, parseOptions(ctx, "flags"))))))
                 .then(Commands.literal("fill")
+                        .requires(CrythstPermissions.requireAny(NODE_WORLD, NODE_FILL))
                         .then(Commands.argument("from", BlockPosArgument.blockPos())
                                 .then(Commands.argument("to", BlockPosArgument.blockPos())
                                         .then(Commands.argument("block",
@@ -137,6 +177,7 @@ public final class WorldCommand {
                                                         .then(flagsArgument()
                                                                 .executes(WorldCommand::fillTwoTokens)))))))
                 .then(Commands.literal("clone")
+                        .requires(CrythstPermissions.requireAny(NODE_WORLD, NODE_CLONE))
                         .then(Commands.argument("from", BlockPosArgument.blockPos())
                                 .then(Commands.argument("to", BlockPosArgument.blockPos())
                                         .then(Commands.argument("target", BlockPosArgument.blockPos())
@@ -146,6 +187,7 @@ public final class WorldCommand {
                                                         cloneRegion(ctx,
                                                                 parseOptions(ctx, "flags"))))))))
                 .then(Commands.literal("clear")
+                        .requires(CrythstPermissions.requireAny(NODE_WORLD, NODE_CLEAR))
                         .then(Commands.argument("from", BlockPosArgument.blockPos())
                                 .then(Commands.argument("to", BlockPosArgument.blockPos())
                                         .executes(ctx -> clearRegion(ctx,
@@ -157,8 +199,13 @@ public final class WorldCommand {
 
     private static LiteralArgumentBuilder<CommandSourceStack> savesNode() {
         return Commands.literal("saves")
-                .then(Commands.literal("list").executes(WorldCommand::listSaves))
+                .then(Commands.literal("list")
+                        .requires(CrythstPermissions.requireAny(
+                                NODE_WORLD, NODE_SAVES, NODE_SAVES + ".list"))
+                        .executes(WorldCommand::listSaves))
                 .then(Commands.literal("delete")
+                        .requires(CrythstPermissions.requireAny(
+                                NODE_WORLD, NODE_SAVES, NODE_SAVES + ".delete"))
                         .then(Commands.argument("name", StringArgument.word())
                                 .executes(ctx -> deleteSave(ctx, false))
                                 .then(Commands.literal("confirm")

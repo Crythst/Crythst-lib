@@ -1,11 +1,11 @@
 package io.mikaple.crythst.integration.minecraft.perm;
 
-import net.minecraft.server.permissions.PermissionCheck;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import io.mikaple.crythst.api.perm.CrythstPermissions;
 import io.mikaple.crythst.api.perm.GroupData;
 import io.mikaple.crythst.api.perm.PermissionContext;
 import io.mikaple.crythst.api.perm.PermissionEntry;
@@ -55,10 +55,10 @@ public final class PermCommand {
                                         Commands.CommandSelection selection) {
         dispatcher.register(Commands.literal("perm")
                 .then(Commands.literal("reload")
-                        .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                        .requires(CrythstPermissions.requireAny("crythst.perm", "crythst.perm.admin"))
                         .executes(PermCommand::reload))
                 .then(Commands.literal("user")
-                        .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                        .requires(CrythstPermissions.requireAny("crythst.perm", "crythst.perm.admin"))
                         .then(Commands.argument("target", StringArgument.word())
                                 .suggests(CommandSuggestions.serverOnly(PermCommand::suggestTargets))
                                 .then(Commands.literal("info")
@@ -82,7 +82,7 @@ public final class PermCommand {
                                                         .suggests(CommandSuggestions.serverOnly(PermCommand::suggestGroups))
                                                         .executes(PermCommand::removeUserParent))))))
                 .then(Commands.literal("group")
-                        .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                        .requires(CrythstPermissions.requireAny("crythst.perm", "crythst.perm.admin"))
                         .then(Commands.argument("name", StringArgument.word())
                                 .suggests(CommandSuggestions.serverOnly(PermCommand::suggestGroups))
                                 .then(Commands.literal("info")
@@ -113,7 +113,7 @@ public final class PermCommand {
                         .then(Commands.argument("first", PermissionNodeArgument.argument())
                                 .executes(PermCommand::checkSelf)
                                 .then(Commands.argument("second", PermissionNodeArgument.argument())
-                                        .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_MODERATOR)))
+                                        .requires(CrythstPermissions.requireAny("crythst.perm", "crythst.perm.admin", "crythst.perm.check"))
                                         .executes(PermCommand::checkOther)))));
     }
 
