@@ -12,7 +12,6 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -237,11 +236,7 @@ public final class SubtickMarkerService {
 
     private static boolean needsVanillaMarkers(ServerLevel level) {
         for (ServerPlayer player : level.players()) {
-            final boolean canObserveOverlay =
-                    ServerPlayNetworking.canSend(player, SubtickPayloads.StateS2C.TYPE)
-                            && player.createCommandSourceStack().permissions()
-                            .hasPermission(Permissions.COMMANDS_GAMEMASTER);
-            if (!canObserveOverlay) {
+            if (!ServerPlayNetworking.canSend(player, SubtickPayloads.StateS2C.TYPE)) {
                 return true;
             }
         }

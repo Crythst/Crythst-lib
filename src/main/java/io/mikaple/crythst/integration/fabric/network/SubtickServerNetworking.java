@@ -1,5 +1,6 @@
 package io.mikaple.crythst.integration.fabric.network;
 
+import io.mikaple.crythst.api.perm.CrythstPermissions;
 import io.mikaple.crythst.api.world.WorldRegion;
 import io.mikaple.crythst.integration.minecraft.world.RegionTickControl;
 import io.mikaple.crythst.integration.minecraft.world.RegionTickManager;
@@ -48,7 +49,7 @@ public final class SubtickServerNetworking {
                     final MinecraftServer server = player.level().getServer();
                     if (server != null) {
                         server.execute(() -> {
-                            if (allowed(player)) {
+                            if (canObserve(player)) {
                                 sendState(player);
                                 sendScheduledTicks(player);
                             }
@@ -120,8 +121,7 @@ public final class SubtickServerNetworking {
     }
 
     private static void sendState(ServerPlayer player) {
-        if (player == null || !allowed(player)
-                || !ServerPlayNetworking.canSend(player, SubtickPayloads.StateS2C.TYPE)) {
+        if (!canObserve(player)) {
             return;
         }
         final WorldRuntime runtime = WorldRuntime.getIfPresent(player.level());
@@ -156,7 +156,7 @@ public final class SubtickServerNetworking {
     }
 
     private static void sendScheduledTicks(ServerPlayer player) {
-        if (player == null || !allowed(player)
+        if (player == null
                 || !ServerPlayNetworking.canSend(player, SubtickPayloads.ScheduledTicksS2C.TYPE)) {
             return;
         }
@@ -212,8 +212,25 @@ public final class SubtickServerNetworking {
         }
     }
 
+    private static boolean canObserve(ServerPlayer player) {
+        return player != null
+                && ServerPlayNetworking.canSend(player, SubtickPayloads.StateS2C.TYPE);
+    }
+
+    /**
+     * Whether the player may drive the live session from the client screen.
+     *
+     * <p>Observation of the live snapshot is channel-based (every Crythst
+     * client in the level receives it, matching region tick-state sync). Only
+     * explicit mutation through {@code StepC2S} keeps the command permission
+     * gate, with the Crythst region permissions accepted in addition to
+     * vanilla gamemaster.</p>
+     */
     private static boolean allowed(ServerPlayer player) {
-        return player.createCommandSourceStack().permissions()
-                .hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
+        if (player == null) {
+            return false;
+        }
+        return CrythstPermissions.allowedAny(player.createCommandSourceStack(),
+                "crythst.world.region", "crythst.world.region.tick");
     }
 }
