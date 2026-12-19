@@ -67,7 +67,6 @@ class SubtickSessionTest {
         assertFalse(session.autoStepEnabled());
         assertEquals(100, session.autoDelayMillis());
         assertTrue(session.autoStopOnBlockChange());
-        assertTrue(session.autoNextTick());
         assertFalse(session.pollAutoStep(1_000_000_000L));
 
         session.setAutoStep(true);
@@ -77,8 +76,6 @@ class SubtickSessionTest {
 
         session.setAutoDelayMillis(250);
         session.setAutoStopOnBlockChange(false);
-        session.setAutoNextTick(false);
-        assertFalse(session.autoNextTick());
         assertTrue(session.pollAutoStep(1_150_000_000L));
         assertFalse(session.pollAutoStep(1_399_000_000L));
         assertTrue(session.pollAutoStep(1_400_000_000L));

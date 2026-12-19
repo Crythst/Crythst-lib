@@ -237,10 +237,7 @@ public final class RegionTickManager {
                 continue;
             }
             try {
-                final UpdateResult result = stepUpdatesNow(region, 1, session.autoNextTick());
-                if (!session.autoNextTick() && result.updates() == 0) {
-                    session.setAutoStep(false);
-                }
+                final UpdateResult result = stepUpdatesNow(region, 1);
                 if (session.autoStopOnBlockChange() && hasBlockChange(result.events())) {
                     session.setAutoStep(false);
                 }
@@ -757,10 +754,6 @@ public final class RegionTickManager {
      * random tick position, block event, entity or block-entity tick).
      */
     public UpdateResult stepUpdatesNow(WorldRegion region, int count) {
-        return stepUpdatesNow(region, count, true);
-    }
-
-    public UpdateResult stepUpdatesNow(WorldRegion region, int count, boolean allowNextTick) {
         Objects.requireNonNull(region, "region");
         if (count < 1) {
             throw new IllegalArgumentException("update count must be at least 1");
@@ -777,7 +770,7 @@ public final class RegionTickManager {
         final RegionUpdateStepper stepper = steppers.computeIfAbsent(registered.name(),
                 name -> new RegionUpdateStepper(this, name,
                         runtime.clock(name).chunkCursor()));
-        final UpdateResult result = stepper.stepUpdates(count, allowNextTick);
+        final UpdateResult result = stepper.stepUpdates(count);
         SubtickMarkerService.showLatest(level, result.events());
         return result;
     }

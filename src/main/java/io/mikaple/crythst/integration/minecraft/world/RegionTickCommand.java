@@ -41,7 +41,6 @@ import java.util.List;
  * /regiontick <region> subtick autostep
  * /regiontick <region> subtick autodelay <seconds>
  * /regiontick <region> subtick autostop
- * /regiontick <region> subtick autonexttick
  * /regiontick <region> visualize [on|off]
  * /regiontick <region> query
  * }</pre>
@@ -132,9 +131,7 @@ public final class RegionTickCommand {
                                                 .executes(RegionTickCommand::autoDelay))
                                         .executes(RegionTickCommand::autoDelayQuery))
                                 .then(Commands.literal("autostop")
-                                        .executes(RegionTickCommand::toggleAutoStop))
-                                .then(Commands.literal("autonexttick")
-                                        .executes(RegionTickCommand::toggleAutoNextTick)))
+                                        .executes(RegionTickCommand::toggleAutoStop)))
                         .then(Commands.literal("visualize")
                                 .then(Commands.literal("on")
                                         .executes(context -> visualize(context, true)))
@@ -301,7 +298,6 @@ public final class RegionTickCommand {
                         session.autoDelayMillis() / 1000.0)
                         + " autoStopOnBlockChange=" + (session.autoStopOnBlockChange()
                         ? "on" : "off")
-                        + " autoNextTick=" + (session.autoNextTick() ? "on" : "off")
                         + " frozen=" + runtime.tickControl(region.name()).frozen())),
                 false);
         if (session == null) {
@@ -388,8 +384,7 @@ public final class RegionTickCommand {
                 "Subtick autostep " + (enabled ? "ON" : "OFF")
                         + " for " + region.name()
                         + " | delay=" + session.autoDelayMillis() + "ms"
-                        + " stopOnBlockChange=" + session.autoStopOnBlockChange()
-                        + " autoNextTick=" + session.autoNextTick()), true);
+                        + " stopOnBlockChange=" + session.autoStopOnBlockChange()), true);
         return 1;
     }
 
@@ -431,20 +426,6 @@ public final class RegionTickCommand {
                 "Subtick autostep stops on block change: " + (enabled ? "ON" : "OFF")
                         + " for " + region.name()
                         + (enabled ? "" : " (continues through block changes)")), true);
-        return 1;
-    }
-
-    private static int toggleAutoNextTick(CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        final WorldRuntime runtime = runtime(context);
-        final WorldRegion region = enabledRegion(context);
-        final SubtickSession session = requireSession(context);
-        final boolean enabled = !session.autoNextTick();
-        session.setAutoNextTick(enabled);
-        SubtickServerNetworking.broadcast(runtime.level());
-        source(context).sendSuccess(() -> Component.literal(
-                "Subtick autostep automatically advances to next tick: "
-                        + (enabled ? "ON" : "OFF") + " for " + region.name()), true);
         return 1;
     }
 
