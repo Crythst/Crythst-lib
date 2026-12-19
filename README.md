@@ -2,9 +2,9 @@
 
 **Crythst** 是一个独立的、MIT 许可的 **模块化 Fabric 核心库**，面向 **Minecraft / Fabric 26.4.1**。
 
-它提供可组合的基础子系统：配置、可选模块生命周期、权限、玩家事件、世界运行时/区域 tick、subtick、世界生成、通用渲染生命周期 API，以及通用客户端渲染与纹理工具。
+它提供可组合的基础子系统：配置、可选模块生命周期、权限、玩家事件、世界运行时/区域 tick、subtick、世界生成、蓝图/schematic 读取与粘贴、通用渲染生命周期 API，以及通用客户端渲染与纹理工具。
 
-物理模拟、体素结构、传送门、蓝图/装配及其渲染和同步实现在独立的 **[Crythst-quasar](https://github.com/Crythst/Crythst-quasar)** 项目中，Quasar 依赖本核心库。
+物理模拟、体素结构、传送门、装配及其渲染和同步实现在独立的 **[Crythst-quasar](https://github.com/Crythst/Crythst-quasar)** 项目中，Quasar 依赖本核心库。
 
 - 模组 ID：`crythst`
 - Java 包名：`io.mikaple.crythst`
@@ -18,8 +18,8 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| **Crythst**（本仓库） | 配置、模块生命周期、权限、玩家事件、世界运行时/区域 tick、subtick、世界生成、通用渲染 API、通用特殊渲染与纹理工具 |
-| **[Crythst-quasar](https://github.com/Crythst/Crythst-quasar)** | Bullet 物理后端、体素结构、世界碰撞、任意方向重力与玩家 OBB、实体交互、结构渲染、传送门、蓝图/装配、持久化、多人同步 |
+| **Crythst**（本仓库） | 配置、模块生命周期、权限、玩家事件、世界运行时/区域 tick、subtick、世界生成、蓝图/schematic 读取与粘贴、通用渲染 API、通用特殊渲染与纹理工具 |
+| **[Crythst-quasar](https://github.com/Crythst/Crythst-quasar)** | Bullet 物理后端、体素结构、世界碰撞、任意方向重力与玩家 OBB、实体交互、结构渲染、传送门、装配、持久化、多人同步，以及 schematic 到物理结构的实例化桥接 |
 
 只使用核心能力的模组只依赖 `crythst`，不会引入 Bullet 原生库或物理结构实现。
 
@@ -32,6 +32,7 @@
 | `api.perm` / `integration.minecraft.perm` | 权限节点、存储与命令 | `PermissionModel`, `PermModule`, `PermCommand` |
 | `api.playerevent` / `integration.minecraft.playerevent` | 服务端玩家事件总线 | `PlayerEventBus`, `PlayerEvents`, `PlayerEventModule` |
 | `api.world` / `integration.minecraft.world` | 世界区域、区域 tick、服务端/客户端状态同步 | `RegionTickManager`, `RegionTickService`, `WorldModule` |
+| `api.blueprint` / `api.schematic` / `integration.minecraft.blueprint` | Sponge/MCEdit/Litematica/Axiom/vanilla 蓝图与 schematic 读取、粘贴和命令 | `BlueprintReader`, `Blueprint`, `BlueprintPaster`, `BlueprintCommand`, `Schematic` |
 | `client.subtick` / `client.region` | subtick 客户端界面、同步与区域可视化 | `SubtickClientNetworking`, `ClientRegionTickCache` |
 | `api.worldgen` / `integration.minecraft.worldgen` | 世界生成注册与简单生成器 | `WorldGenRegistry`, `SimpleWorldGenerator`, `WorldGenModule` |
 | `api.render` / `client.render` | 通用渲染生命周期、帧 pass、pipeline API；物品/星空/方块特殊渲染 | `CrythstRenderEvents`, `RenderApiClient`, `RenderPipelines` |

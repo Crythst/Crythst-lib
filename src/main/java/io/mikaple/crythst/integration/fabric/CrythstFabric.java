@@ -6,6 +6,7 @@ import io.mikaple.crythst.api.module.CrythstModules;
 import io.mikaple.crythst.config.CrythstConfig;
 import io.mikaple.crythst.integration.fabric.network.RegionTickSync;
 import io.mikaple.crythst.integration.fabric.network.SubtickServerNetworking;
+import io.mikaple.crythst.integration.minecraft.blueprint.BlueprintCommand;
 import io.mikaple.crythst.integration.minecraft.perm.PermCommand;
 import io.mikaple.crythst.integration.minecraft.perm.PermModule;
 import io.mikaple.crythst.integration.minecraft.playerevent.PlayerEventModule;
@@ -43,8 +44,6 @@ public final class CrythstFabric implements ModInitializer {
         CrythstModules.install(CrythstModule.PERMISSION, PermModule::register);
         CrythstModules.install(CrythstModule.WORLD_RUNTIME, WorldModule::register);
         CrythstModules.install(CrythstModule.WORLDGEN, WorldGenModule::register);
-        // Blueprint command is provided by Crythst-quasar when installed;
-        // keep the module flag in core so module selection stays compatible.
         CrythstModules.install(CrythstModule.BLUEPRINT, () -> { });
         applyConfiguredModules();
         CrythstModules.initializeDefaults(FabricLoader.getInstance().isDevelopmentEnvironment()
@@ -58,6 +57,9 @@ public final class CrythstFabric implements ModInitializer {
             }
             if (CrythstModules.isEnabled(CrythstModule.WORLD_RUNTIME)) {
                 WorldModule.registerCommands(dispatcher, buildContext, selection);
+            }
+            if (CrythstModules.isEnabled(CrythstModule.BLUEPRINT)) {
+                BlueprintCommand.register(dispatcher, buildContext, selection);
             }
         });
         Crythst.LOGGER.info("Crythst core initialised");
