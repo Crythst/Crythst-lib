@@ -157,8 +157,8 @@ public final class RegionTickCommand {
                 throw ERROR_DISABLED.create();
             }
             final RegionTickManager manager = runtime.tickManager();
-            if (manager.subtickActive(region.name())) {
-                manager.stopSubtick(region);
+            final SubtickSession stopped = manager.stopSubtick(region);
+            if (stopped != null) {
                 SubtickServerNetworking.broadcast(runtime.level());
             }
             control.unfreeze();

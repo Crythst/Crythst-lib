@@ -55,7 +55,6 @@ public final class RegionTickManager {
     private final Map<String, SubtickSession> subtickSessions = new LinkedHashMap<>();
     private final Map<String, RegionUpdateStepper> steppers = new LinkedHashMap<>();
     private final Map<String, RegionVirtualClock> virtualClocks = new HashMap<>();
-    private final List<String> liveSessionsThisTick = new ArrayList<>();
     private RegionUpdateStepper activeStepper;
 
     public RegionTickManager(WorldRuntime runtime) {
@@ -115,7 +114,6 @@ public final class RegionTickManager {
         activeStepper = null;
         controls.clear();
         resetVirtualClocks();
-        liveSessionsThisTick.clear();
         if (hadMarkers) {
             SubtickMarkerService.showLatest(runtime.level(), List.of());
         }
@@ -153,7 +151,6 @@ public final class RegionTickManager {
 
     /** Start-of-level hook. */
     public void beginLevelTick(ServerLevel level) {
-        liveSessionsThisTick.clear();
         for (WorldRegion region : runtime.regions()) {
             final RegionTickControl control = control(region.name());
             if (!region.enabled() || !control.frozen()) {
@@ -172,7 +169,12 @@ public final class RegionTickManager {
         for (Map.Entry<String, SubtickSession> entry : List.copyOf(subtickSessions.entrySet())) {
             final SubtickSession session = entry.getValue();
             final WorldRegion region = runtime.region(entry.getKey()).orElse(null);
-            if (session == null || !session.active() || region == null || !region.enabled()) {
+            final RegionTickControl control = region == null ? null : control(region.name());
+            if (session == null || !session.active() || region == null || !region.enabled()
+                    || control == null || !control.frozen()) {
+                // Subtick is strictly a frozen-region facility. Unfreezing a
+                // region (by any path) must end the live session instead of
+                // recording ordinary entity/block ticks as live subtick events.
                 flushPendingUpdates(entry.getKey());
                 if (session != null) {
                     session.deactivate();
@@ -183,15 +185,8 @@ public final class RegionTickManager {
                 continue;
             }
             session.bounds(region.bounds());
-            final RegionTickControl control = control(region.name());
-            if (!control.frozen()) {
-                // Live subtick while the region is running normally: each
-                // server tick replaces the current live snapshot.
-                session.beginUpdate(level.getGameTime());
-                liveSessionsThisTick.add(region.name());
-            }
         }
-        if (removedSession && subtickSessions.isEmpty()) {
+        if (removedSession) {
             SubtickMarkerService.showLatest(level, List.of());
         }
     }
@@ -216,13 +211,6 @@ public final class RegionTickManager {
                 tickNow(region, randomTickSpeed);
             }
         }
-        for (String name : liveSessionsThisTick) {
-            final SubtickSession session = subtickSessions.get(name);
-            if (session != null && session.active()) {
-                SubtickMarkerService.showLatest(level, session.events());
-            }
-        }
-        liveSessionsThisTick.clear();
         tickAutoSteps(level);
     }
 
