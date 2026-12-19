@@ -201,6 +201,23 @@ class ClientRegionTickCacheTest {
     }
 
     @Test
+    void glassVisualizationOnlyAppliesToFrozenRegions() {
+        final ClientRegionTickCache frozen = new ClientRegionTickCache();
+        final RegionTickState frozenVisual = new RegionTickState(
+                "plot.1", box(), true, true, 20.0F, 0, 0.0, true);
+        assertTrue(frozen.apply(full(1L, OVERWORLD, frozenVisual), 0L, OVERWORLD));
+        assertTrue(frozen.hasVisualizedRegions());
+        assertTrue(frozen.isVisualizedAt(OVERWORLD, 0.5, 0.5, 0.5));
+
+        final ClientRegionTickCache unfrozen = new ClientRegionTickCache();
+        final RegionTickState unfrozenVisual = new RegionTickState(
+                "plot.1", box(), true, false, 20.0F, 0, 0.0, true);
+        assertTrue(unfrozen.apply(full(1L, OVERWORLD, unfrozenVisual), 0L, OVERWORLD));
+        assertFalse(unfrozen.hasVisualizedRegions());
+        assertFalse(unfrozen.isVisualizedAt(OVERWORLD, 0.5, 0.5, 0.5));
+    }
+
+    @Test
     void overlappingFrozenRegionWinsOverSlowerRegion() {
         final ClientRegionTickCache cache = new ClientRegionTickCache();
         assertTrue(cache.apply(full(1L, OVERWORLD,

@@ -97,7 +97,10 @@ public final class RegionGlassMarkerService {
         final WorldRuntime runtime = WorldRuntime.get(level);
         final List<WorldRegion> visualized = new ArrayList<>();
         for (WorldRegion region : runtime.regions()) {
-            if (region.enabled() && runtime.tickControl(region.name()).visualize()) {
+            final RegionTickControl control = runtime.tickControl(region.name());
+            // Entity glass markers are a frozen-region inspection tool. Once
+            // a region is unfrozen (or disabled), remove its marker entities.
+            if (region.enabled() && control.frozen() && control.visualize()) {
                 visualized.add(region);
             }
         }
@@ -235,7 +238,11 @@ public final class RegionGlassMarkerService {
         state.markerIds.clear();
     }
 
-    private static void clear(ServerLevel level) {
+    /** Removes all glass marker entities and state for a level. */
+    public static void clear(ServerLevel level) {
+        if (level == null) {
+            return;
+        }
         final LevelState state = LEVELS.remove(level);
         if (state != null) {
             clearMarkers(state);

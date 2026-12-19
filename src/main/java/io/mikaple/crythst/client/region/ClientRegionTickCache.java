@@ -184,17 +184,18 @@ public final class ClientRegionTickCache {
         return level != null && isFrozenAt(level.dimension().identifier(), x, y, z);
     }
 
-    /** Whether any cached region currently requests the glass-block overlay. */
+    /** Whether any cached frozen region currently requests the glass-block overlay. */
     public synchronized boolean hasVisualizedRegions() {
         for (Entry entry : entries.values()) {
-            if (entry.state.enabled() && entry.state.visualize()) {
+            if (entry.state.enabled() && entry.state.frozen()
+                    && entry.state.visualize()) {
                 return true;
             }
         }
         return false;
     }
 
-    /** Whether a position is inside an enabled region that requests the overlay. */
+    /** Whether a position is inside an enabled frozen region that requests the overlay. */
     public synchronized boolean isVisualizedAt(Identifier dimension,
                                                double x, double y, double z) {
         if (dimension == null) {
@@ -206,6 +207,7 @@ public final class ClientRegionTickCache {
         for (Entry entry : entries.values()) {
             if (entry.key.dimension().equals(dimension)
                     && entry.state.enabled()
+                    && entry.state.frozen()
                     && entry.state.visualize()
                     && entry.state.contains(blockX, blockY, blockZ)) {
                 return true;

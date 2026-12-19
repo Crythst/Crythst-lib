@@ -160,6 +160,7 @@ public final class RegionTickCommand {
             manager.stopSubtick(region);
             SubtickServerNetworking.broadcast(runtime.level());
             control.unfreeze();
+            RegionGlassMarkerService.clear(runtime.level());
             manager.resetVirtualClock(region.name());
             activate(runtime, region);
         }
