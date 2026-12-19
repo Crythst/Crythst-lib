@@ -157,10 +157,8 @@ public final class RegionTickCommand {
                 throw ERROR_DISABLED.create();
             }
             final RegionTickManager manager = runtime.tickManager();
-            final SubtickSession stopped = manager.stopSubtick(region);
-            if (stopped != null) {
-                SubtickServerNetworking.broadcast(runtime.level());
-            }
+            manager.stopSubtick(region);
+            SubtickServerNetworking.broadcast(runtime.level());
             control.unfreeze();
             manager.resetVirtualClock(region.name());
             activate(runtime, region);

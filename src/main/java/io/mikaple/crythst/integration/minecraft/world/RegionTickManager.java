@@ -86,7 +86,7 @@ public final class RegionTickManager {
         final SubtickSession session = subtickSessions.remove(name);
         if (session != null) {
             session.deactivate();
-            SubtickMarkerService.showLatest(runtime.level(), List.of());
+            SubtickMarkerService.clearAll(runtime.level());
         }
         virtualClocks.remove(name);
     }
@@ -115,7 +115,7 @@ public final class RegionTickManager {
         controls.clear();
         resetVirtualClocks();
         if (hadMarkers) {
-            SubtickMarkerService.showLatest(runtime.level(), List.of());
+            SubtickMarkerService.clearAll(runtime.level());
         }
     }
 
@@ -187,7 +187,7 @@ public final class RegionTickManager {
             session.bounds(region.bounds());
         }
         if (removedSession) {
-            SubtickMarkerService.showLatest(level, List.of());
+            SubtickMarkerService.clearAll(level);
         }
     }
 
@@ -653,7 +653,7 @@ public final class RegionTickManager {
             }
         }
         steppers.remove(region.name());
-        SubtickMarkerService.showLatest(runtime.level(), List.of());
+        SubtickMarkerService.clearAll(runtime.level());
         resetVirtualClock(region.name());
         return session;
     }
@@ -664,7 +664,7 @@ public final class RegionTickManager {
         if (session != null) {
             session.clearEvents();
         }
-        SubtickMarkerService.showLatest(runtime.level(), List.of());
+        SubtickMarkerService.clearAll(runtime.level());
     }
 
     public SubtickSession activeSession(String regionName) {
@@ -789,14 +789,18 @@ public final class RegionTickManager {
                 continue;
             }
             final RegionTickControl sessionControl = controls.get(session.regionName());
-            if (sessionControl != null && sessionControl.frozen()) {
-                // Frozen regions only produce live events while an explicit
-                // update is executing through this manager; vanilla server
-                // ticks that merely defer frozen work must not pollute it.
-                if (stepper == null || !stepper.executing()
-                        || !stepper.regionName().equals(session.regionName())) {
-                    continue;
-                }
+            if (sessionControl == null || !sessionControl.frozen()) {
+                // Subtick is strictly a frozen-region facility. Never record
+                // ordinary server-tick events (especially entity ticks) for an
+                // unfrozen region while a stale session is being torn down.
+                continue;
+            }
+            // Frozen regions only produce live events while an explicit update
+            // is executing through this manager; vanilla server ticks that
+            // merely defer frozen work must not pollute the live snapshot.
+            if (stepper == null || !stepper.executing()
+                    || !stepper.regionName().equals(session.regionName())) {
+                continue;
             }
             if (session.record(kind, pos, source, subject, phase, depth, detail)) {
                 return true;

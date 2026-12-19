@@ -39,7 +39,8 @@ public final class ScheduledTickOverlay implements DebugRenderer.SimpleDebugRend
     public void emitGizmos(double cameraX, double cameraY, double cameraZ,
                            DebugValueAccess debugValueAccess, Frustum frustum,
                            float partialTicks) {
-        if (!SubtickClientState.showScheduled()) {
+        if (!SubtickClientState.showScheduled()
+                || !SubtickClientState.displayScheduledRegionFrozen()) {
             return;
         }
         final List<SubtickPayloads.ScheduledTickView> ticks =

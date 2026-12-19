@@ -32,6 +32,8 @@ public final class SubtickServerNetworking {
 
     private static final AtomicBoolean REGISTERED = new AtomicBoolean();
     private static final Map<ServerLevel, Long> LAST_SENT_REVISION = new HashMap<>();
+    private static final java.util.Set<ServerLevel> HAD_ACTIVE_SESSION =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private SubtickServerNetworking() {
     }
@@ -42,7 +44,10 @@ public final class SubtickServerNetworking {
         }
         SubtickProtocol.register();
         ServerTickEvents.END_LEVEL_TICK.register(SubtickServerNetworking::onEndLevelTick);
-        ServerLevelEvents.UNLOAD.register((server, level) -> LAST_SENT_REVISION.remove(level));
+        ServerLevelEvents.UNLOAD.register((server, level) -> {
+            LAST_SENT_REVISION.remove(level);
+            HAD_ACTIVE_SESSION.remove(level);
+        });
         ServerPlayNetworking.registerGlobalReceiver(SubtickPayloads.RequestC2S.TYPE,
                 (payload, context) -> {
                     final ServerPlayer player = context.player();
@@ -117,6 +122,9 @@ public final class SubtickServerNetworking {
         final WorldRuntime runtime = WorldRuntime.getIfPresent(level);
         if (runtime != null) {
             LAST_SENT_REVISION.put(level, runtime.tickManager().subtickRevision());
+            if (runtime.tickManager().hasActiveSubtick()) {
+                HAD_ACTIVE_SESSION.add(level);
+            }
         }
     }
 
@@ -140,6 +148,7 @@ public final class SubtickServerNetworking {
                     0L, 0L, false, 100, true, 0, List.of()));
             return;
         }
+        HAD_ACTIVE_SESSION.add(player.level());
         final List<SubtickEvent> events = session.events();
         final List<SubtickPayloads.Event> rows = new ArrayList<>(events.size());
         for (int i = 0; i < events.size(); i++) {
@@ -189,6 +198,7 @@ public final class SubtickServerNetworking {
         }
         final RegionTickManager manager = runtime.tickManager();
         if (manager.hasActiveSubtick()) {
+            HAD_ACTIVE_SESSION.add(level);
             final long revision = manager.subtickRevision();
             final long last = LAST_SENT_REVISION.getOrDefault(level, Long.MIN_VALUE);
             if (revision != last) {
@@ -202,12 +212,16 @@ public final class SubtickServerNetworking {
                     sendScheduledTicks(player);
                 }
             }
-        } else if (LAST_SENT_REVISION.remove(level) != null) {
-            // Also clears clients when a session was deactivated outside the
-            // stop command (region removed/disabled or level unloaded).
-            for (ServerPlayer player : List.copyOf(level.players())) {
-                sendState(player);
-                sendScheduledTicks(player);
+        } else {
+            final boolean sent = LAST_SENT_REVISION.remove(level) != null;
+            final boolean hadActive = HAD_ACTIVE_SESSION.remove(level);
+            if (sent || hadActive) {
+                // Also clears clients when a session was deactivated outside
+                // the stop command (region removed/disabled/unfrozen).
+                for (ServerPlayer player : List.copyOf(level.players())) {
+                    sendState(player);
+                    sendScheduledTicks(player);
+                }
             }
         }
     }

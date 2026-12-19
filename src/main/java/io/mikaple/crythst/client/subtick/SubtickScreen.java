@@ -95,7 +95,8 @@ public final class SubtickScreen extends Screen {
             scheduledButton.setMessage(scheduledLabel());
         }
 
-        final List<SubtickPayloads.Event> events = SubtickClientState.events();
+        final List<SubtickPayloads.Event> events = SubtickClientState.displayRegionFrozen()
+                ? SubtickClientState.events() : List.of();
         final int top = LIST_TOP;
         final int bottom = listBottom();
         if (events.isEmpty()) {

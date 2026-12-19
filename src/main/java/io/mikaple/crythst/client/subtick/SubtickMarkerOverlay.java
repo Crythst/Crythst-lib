@@ -42,6 +42,9 @@ public final class SubtickMarkerOverlay implements DebugRenderer.SimpleDebugRend
     public void emitGizmos(double cameraX, double cameraY, double cameraZ,
                            DebugValueAccess debugValueAccess, Frustum frustum,
                            float partialTicks) {
+        if (!SubtickClientState.displayRegionFrozen()) {
+            return;
+        }
         final List<SubtickPayloads.Event> events = SubtickClientState.events();
         if (events.isEmpty()) {
             return;

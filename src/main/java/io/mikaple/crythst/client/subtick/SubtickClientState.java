@@ -1,6 +1,8 @@
 package io.mikaple.crythst.client.subtick;
 
+import io.mikaple.crythst.client.region.ClientRegionTickCache;
 import io.mikaple.crythst.network.subtick.SubtickPayloads;
+import net.minecraft.client.Minecraft;
 
 import java.util.List;
 
@@ -63,6 +65,70 @@ public final class SubtickClientState {
         scheduledGameTime = 0L;
         revision++;
         scheduledRevision++;
+    }
+
+    /**
+     * Clears stale live snapshots once the client's synchronized region state
+     * says the region is no longer frozen. Subtick only exists for frozen
+     * regions; this also protects against a server that still has a live
+     * session during the unfreeze transition.
+     */
+    public static void validateFrozenState() {
+        final Minecraft client = Minecraft.getInstance();
+        if (client == null || client.level == null) {
+            return;
+        }
+        final var dimension = client.level.dimension().identifier();
+        final String currentRegion = region;
+        if (currentRegion != null && !currentRegion.isEmpty()) {
+            final var state = ClientRegionTickCache.INSTANCE.get(dimension, currentRegion);
+            if (state.isPresent() && !state.get().frozen()
+                    && (!events.isEmpty() || active)) {
+                events = List.of();
+                active = false;
+                totalEvents = 0;
+                revision++;
+            }
+        }
+        final String currentScheduled = scheduledRegion;
+        if (currentScheduled != null && !currentScheduled.isEmpty()) {
+            final var state = ClientRegionTickCache.INSTANCE.get(dimension, currentScheduled);
+            if (state.isPresent() && !state.get().frozen()
+                    && !scheduledTicks.isEmpty()) {
+                scheduledTicks = List.of();
+                scheduledRevision++;
+            }
+        }
+    }
+
+    /** Whether the live region is known to still be frozen (or unknown). */
+    public static boolean displayRegionFrozen() {
+        final Minecraft client = Minecraft.getInstance();
+        if (client == null || client.level == null) {
+            return true;
+        }
+        final String currentRegion = region;
+        if (currentRegion == null || currentRegion.isEmpty()) {
+            return true;
+        }
+        final var state = ClientRegionTickCache.INSTANCE.get(
+                client.level.dimension().identifier(), currentRegion);
+        return state.isEmpty() || state.get().frozen();
+    }
+
+    /** Whether the scheduled-tick region is known to still be frozen (or unknown). */
+    public static boolean displayScheduledRegionFrozen() {
+        final Minecraft client = Minecraft.getInstance();
+        if (client == null || client.level == null) {
+            return true;
+        }
+        final String currentScheduled = scheduledRegion;
+        if (currentScheduled == null || currentScheduled.isEmpty()) {
+            return true;
+        }
+        final var state = ClientRegionTickCache.INSTANCE.get(
+                client.level.dimension().identifier(), currentScheduled);
+        return state.isEmpty() || state.get().frozen();
     }
 
     public static boolean toggleScheduled() {

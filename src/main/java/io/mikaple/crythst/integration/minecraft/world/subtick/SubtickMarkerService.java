@@ -208,6 +208,19 @@ public final class SubtickMarkerService {
         }
     }
 
+    /**
+     * Removes both the tracked live trail and any untracked subtick marker
+     * entities still present in the level. Used when a region unfreezes or a
+     * subtick session stops.
+     */
+    public static void clearAll(ServerLevel level) {
+        if (level == null) {
+            return;
+        }
+        clear(level);
+        cleanupStale(level, Set.of());
+    }
+
     /** Discards marker entities that are not part of the tracked trail. */
     private static void cleanupStaleOnce(ServerLevel level) {
         if (!SCANNED_LEVELS.add(level)) {

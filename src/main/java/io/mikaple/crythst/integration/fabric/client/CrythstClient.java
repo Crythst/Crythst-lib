@@ -32,6 +32,7 @@ public final class CrythstClient implements ClientModInitializer {
         SubtickClientNetworking.register();
         RenderApiClient.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            SubtickClientState.validateFrozenState();
             while (SubtickKeys.OPEN.consumeClick()) {
                 if (client.player != null) {
                     client.setScreenAndShow(new SubtickScreen());
