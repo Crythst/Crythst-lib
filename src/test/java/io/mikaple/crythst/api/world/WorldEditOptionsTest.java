@@ -21,7 +21,8 @@ class WorldEditOptionsTest {
         assertTrue(options.updateBlockEntities());
         assertFalse(options.keepExisting());
         assertTrue(options.replaceAir());
-        assertEquals(Block.UPDATE_NONE | Block.UPDATE_CLIENTS, options.blockUpdateFlags());
+        assertEquals(Block.UPDATE_NONE | Block.UPDATE_KNOWN_SHAPE
+                | Block.UPDATE_CLIENTS, options.blockUpdateFlags());
     }
 
     @Test
@@ -34,7 +35,8 @@ class WorldEditOptionsTest {
         assertFalse(options.playSound());
         assertFalse(options.dropItems());
         assertTrue(options.updateBlockEntities(), "block entities are still preserved");
-        assertEquals(Block.UPDATE_NONE, options.blockUpdateFlags());
+        assertEquals(Block.UPDATE_NONE | Block.UPDATE_KNOWN_SHAPE,
+                options.blockUpdateFlags());
     }
 
     @Test

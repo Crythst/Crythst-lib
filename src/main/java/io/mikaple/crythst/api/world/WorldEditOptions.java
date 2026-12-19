@@ -148,6 +148,11 @@ public record WorldEditOptions(
         if (applyNeighborUpdates) {
             return sendClientUpdates ? Block.UPDATE_ALL : Block.UPDATE_NEIGHBORS;
         }
-        return sendClientUpdates ? Block.UPDATE_NONE | Block.UPDATE_CLIENTS : Block.UPDATE_NONE;
+        // UPDATE_NONE alone still allows Level#setBlock's recursive
+        // updateNeighbourShapes/updateIndirectNeighbourShapes pass (it only
+        // suppresses flags 1 and 8). UPDATE_KNOWN_SHAPE (16) is required to
+        // truly disable neighbour/shape updates, including Axiom's No Updates.
+        final int base = Block.UPDATE_NONE | Block.UPDATE_KNOWN_SHAPE;
+        return sendClientUpdates ? base | Block.UPDATE_CLIENTS : base;
     }
 }
