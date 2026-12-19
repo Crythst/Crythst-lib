@@ -102,6 +102,7 @@ final class RegionUpdateStepper {
     private boolean executing;
     private boolean capturing;
     private boolean executingPending;
+    private RegionTickHooks.Guard gameTimeGuard;
 
     RegionUpdateStepper(RegionTickManager manager, String regionName, long initialChunkCursor) {
         this.manager = Objects.requireNonNull(manager, "manager");
@@ -186,6 +187,7 @@ final class RegionUpdateStepper {
         executing = false;
         capturing = false;
         executingPending = false;
+        closeGameTimeGuard();
     }
 
     private void refreshRegion() {
@@ -394,7 +396,7 @@ final class RegionUpdateStepper {
         }
         chunkCursor = (start + budget) % totalChunks;
         manager.runtime().setClock(regionName,
-                new WorldRuntime.RegionClock(level.getGameTime(), chunkCursor));
+                new WorldRuntime.RegionClock(stepTime, chunkCursor));
     }
 
     /** Executes the next top-level phase update, or returns null if exhausted. */
@@ -608,7 +610,7 @@ final class RegionUpdateStepper {
         if (container == null) {
             return false;
         }
-        removeScheduled(container, tick);
+        RegionTickManager.removeScheduled(container, tick);
         final ServerLevelTickInvoker invoker = (ServerLevelTickInvoker) (Object) level;
         beginExecution(session, false);
         try (RegionTickHooks.Guard ignored = RegionTickHooks.forcedTick()) {
@@ -621,11 +623,6 @@ final class RegionUpdateStepper {
             endExecution();
         }
         return true;
-    }
-
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void removeScheduled(LevelChunkTicks container, ScheduledTick<?> tick) {
-        container.removeIf(candidate -> candidate == tick);
     }
 
     private boolean executeBlockEvent(SubtickSession session, ServerLevelTickInvoker invoker,
@@ -681,6 +678,8 @@ final class RegionUpdateStepper {
         capturing = captureNested;
         executing = true;
         manager.enterStepper(this);
+        closeGameTimeGuard();
+        gameTimeGuard = RegionTickHooks.controlledGameTime(level, stepTime);
     }
 
     private void endExecution() {
@@ -688,6 +687,14 @@ final class RegionUpdateStepper {
         executing = false;
         capturing = false;
         executingPending = false;
+        closeGameTimeGuard();
+    }
+
+    private void closeGameTimeGuard() {
+        if (gameTimeGuard != null) {
+            gameTimeGuard.close();
+            gameTimeGuard = null;
+        }
     }
 
     private record Outcome(boolean executed, String phase) {

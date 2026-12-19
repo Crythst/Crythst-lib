@@ -24,8 +24,14 @@ public abstract class ServerLevelTickFluidMixin {
                     pos, fluid);
             return;
         }
-        level.getFluidTicks().schedule(new ScheduledTick<>(
-                fluid, pos, level.getGameTime(), TickPriority.NORMAL, 0L));
+        final ScheduledTick<?> deferred = RegionTickHooks.currentScheduledTick();
+        if (deferred != null && deferred.type() == fluid && deferred.pos().equals(pos)) {
+            level.getFluidTicks().schedule(new ScheduledTick<>(fluid, pos,
+                    deferred.triggerTick(), deferred.priority(), deferred.subTickOrder()));
+        } else {
+            level.getFluidTicks().schedule(new ScheduledTick<>(
+                    fluid, pos, level.getGameTime(), TickPriority.NORMAL, 0L));
+        }
         callback.cancel();
     }
 }

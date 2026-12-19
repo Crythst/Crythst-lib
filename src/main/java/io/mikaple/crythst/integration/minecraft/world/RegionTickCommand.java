@@ -162,6 +162,7 @@ public final class RegionTickCommand {
                 SubtickServerNetworking.broadcast(runtime.level());
             }
             control.unfreeze();
+            manager.resetVirtualClock(region.name());
             activate(runtime, region);
         }
         source(context).sendSuccess(() -> Component.literal(

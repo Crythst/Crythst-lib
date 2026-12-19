@@ -24,8 +24,14 @@ public abstract class ServerLevelTickBlockMixin {
                     pos, block);
             return;
         }
-        level.getBlockTicks().schedule(new ScheduledTick<>(
-                block, pos, level.getGameTime(), TickPriority.NORMAL, 0L));
+        final ScheduledTick<?> deferred = RegionTickHooks.currentScheduledTick();
+        if (deferred != null && deferred.type() == block && deferred.pos().equals(pos)) {
+            level.getBlockTicks().schedule(new ScheduledTick<>(block, pos,
+                    deferred.triggerTick(), deferred.priority(), deferred.subTickOrder()));
+        } else {
+            level.getBlockTicks().schedule(new ScheduledTick<>(
+                    block, pos, level.getGameTime(), TickPriority.NORMAL, 0L));
+        }
         callback.cancel();
     }
 }

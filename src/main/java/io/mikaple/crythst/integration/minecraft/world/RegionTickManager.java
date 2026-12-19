@@ -54,7 +54,7 @@ public final class RegionTickManager {
     private final Map<String, RegionTickControl> controls = new HashMap<>();
     private final Map<String, SubtickSession> subtickSessions = new LinkedHashMap<>();
     private final Map<String, RegionUpdateStepper> steppers = new LinkedHashMap<>();
-    private final Map<String, VirtualClock> virtualClocks = new HashMap<>();
+    private final Map<String, RegionVirtualClock> virtualClocks = new HashMap<>();
     private final List<String> liveSessionsThisTick = new ArrayList<>();
     private RegionUpdateStepper activeStepper;
 
@@ -114,7 +114,7 @@ public final class RegionTickManager {
         steppers.clear();
         activeStepper = null;
         controls.clear();
-        virtualClocks.clear();
+        resetVirtualClocks();
         liveSessionsThisTick.clear();
         if (hadMarkers) {
             SubtickMarkerService.showLatest(runtime.level(), List.of());
@@ -155,13 +155,18 @@ public final class RegionTickManager {
     public void beginLevelTick(ServerLevel level) {
         liveSessionsThisTick.clear();
         for (WorldRegion region : runtime.regions()) {
-            if (!region.enabled()) {
+            final RegionTickControl control = control(region.name());
+            if (!region.enabled() || !control.frozen()) {
+                // A frozen region advances only through explicit controlled
+                // ticks; once it resumes normal ticking (or is disabled), drop
+                // its virtual clock so the next controlled run re-anchors to
+                // the current world time instead of a stale stepped time.
+                resetVirtualClock(region.name());
+            }
+            if (!region.enabled() || control.frozen()) {
                 continue;
             }
-            final RegionTickControl control = control(region.name());
-            if (!control.frozen()) {
-                control.beginRateTick();
-            }
+            control.beginRateTick();
         }
         boolean removedSession = false;
         for (Map.Entry<String, SubtickSession> entry : List.copyOf(subtickSessions.entrySet())) {
@@ -333,7 +338,9 @@ public final class RegionTickManager {
         long cursor = startCursor;
         final ServerLevelTickInvoker invoker = (ServerLevelTickInvoker) (Object) level;
 
-        try (RegionTickHooks.Guard ignored = RegionTickHooks.forcedTick()) {
+        try (RegionTickHooks.Guard ignored = RegionTickHooks.forcedTick();
+             RegionTickHooks.Guard controlledTime =
+                     RegionTickHooks.controlledGameTime(level, stepTime)) {
             scheduledBlocks = runDueScheduledTicks(level, bounds, stepTime, false);
             scheduledFluids = runDueScheduledTicks(level, bounds, stepTime, true);
             if (settings.randomTicks()) {
@@ -424,9 +431,15 @@ public final class RegionTickManager {
         return ran;
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void removeScheduled(LevelChunkTicks container, ScheduledTick<?> tick) {
-        container.removeIf(candidate -> candidate == tick);
+    /**
+     * Removes the scheduled tick matching {@code tick}'s type and position.
+     * Frozen vanilla ticks are re-queued as fresh {@link ScheduledTick}
+     * instances between autostep updates, so identity comparison would leave
+     * a duplicate behind and reject newly scheduled ticks for the position.
+     */
+    static <T> void removeScheduled(LevelChunkTicks<T> container, ScheduledTick<?> tick) {
+        container.removeIf(candidate -> candidate.type() == tick.type()
+                && candidate.pos().equals(tick.pos()));
     }
 
     private static int runRegionBlockEvents(ServerLevel level, ServerLevelTickInvoker invoker,
@@ -653,7 +666,7 @@ public final class RegionTickManager {
         }
         steppers.remove(region.name());
         SubtickMarkerService.showLatest(runtime.level(), List.of());
-        virtualClocks.remove(region.name());
+        resetVirtualClock(region.name());
         return session;
     }
 
@@ -814,19 +827,25 @@ public final class RegionTickManager {
         return false;
     }
 
+    /**
+     * Advances a region's virtual controlled-tick clock by exactly one tick.
+     * The first controlled tick re-anchors to the current world time; later
+     * ticks stay on the controlled timeline even when real server ticks pass
+     * between them (for example during autostep).
+     */
     long nextStepTime(ServerLevel level, String regionName) {
-        final long global = level.getGameTime();
-        final VirtualClock clock = virtualClocks.get(regionName);
-        if (clock == null || clock.globalTime != global) {
-            virtualClocks.put(regionName, new VirtualClock(global, 1L));
-            return global;
-        }
-        final long time = global + clock.offset;
-        virtualClocks.put(regionName, new VirtualClock(global, clock.offset + 1L));
-        return time;
+        final RegionVirtualClock clock = virtualClocks.computeIfAbsent(
+                regionName, ignored -> new RegionVirtualClock());
+        return clock.next(level.getGameTime());
     }
 
-    private record VirtualClock(long globalTime, long offset) {
+    /** Drops a region's virtual clock so the next controlled tick re-anchors. */
+    void resetVirtualClock(String regionName) {
+        virtualClocks.remove(regionName);
+    }
+
+    private void resetVirtualClocks() {
+        virtualClocks.clear();
     }
 
     private record TickCounts(int scheduledBlocks, int scheduledFluids, int randomChunks,
