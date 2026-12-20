@@ -8,8 +8,11 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 import java.util.List;
 
 /**
- * Read-only diagnostics access to the level-wide block-entity ticker lists.
- * Used by the auxiliary void-level status output.
+ * Access to the level-wide block-entity ticker bookkeeping.
+ *
+ * <p>Controlled region ticks read the same global list order that vanilla
+ * {@code Level#tickBlockEntities} uses (never a chunk-local hash map, whose
+ * iteration order depends on block coordinates).</p>
  */
 @Mixin(Level.class)
 public interface LevelBlockEntityTickerAccessor {
@@ -18,4 +21,10 @@ public interface LevelBlockEntityTickerAccessor {
 
     @Accessor("pendingBlockEntityTickers")
     List<TickingBlockEntity> crythst$pendingBlockEntityTickers();
+
+    @Accessor("tickingBlockEntities")
+    boolean crythst$tickingBlockEntities();
+
+    @Accessor("tickingBlockEntities")
+    void crythst$setTickingBlockEntities(boolean ticking);
 }

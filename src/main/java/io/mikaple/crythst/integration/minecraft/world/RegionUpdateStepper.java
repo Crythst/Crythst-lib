@@ -7,7 +7,7 @@ import io.mikaple.crythst.integration.minecraft.world.subtick.PendingNeighborUpd
 import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickKind;
 import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickSession;
-import io.mikaple.crythst.mixin.LevelChunkTickAccessor;
+import io.mikaple.crythst.mixin.LevelBlockEntityTickerAccessor;
 import io.mikaple.crythst.mixin.LevelTicksAccessor;
 import io.mikaple.crythst.mixin.PistonMovingBlockEntityAccessor;
 import io.mikaple.crythst.mixin.world.ServerLevelTickInvoker;
@@ -15,7 +15,6 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Display;
@@ -27,7 +26,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.TickingBlockEntity;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.level.redstone.ExperimentalRedstoneUtils;
@@ -42,7 +40,6 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -366,35 +363,9 @@ final class RegionUpdateStepper {
 
     private void prepareBlockEntities() {
         blockEntities.clear();
-        final long totalChunks = bounds.chunkCount();
-        if (totalChunks <= 0L) {
-            return;
+        for (TickingBlockEntity ticker : RegionTickManager.blockEntityTickersIn(level, bounds)) {
+            blockEntities.addLast(new BlockEntityTask(ticker.getPos(), ticker));
         }
-        final int budget = (int) Math.min(totalChunks, settings.maxChunksPerTick());
-        final long start = Math.floorMod(chunkCursor, totalChunks);
-        final int chunksX = bounds.chunkCountX();
-        for (int i = 0; i < budget; i++) {
-            final long index = (start + i) % totalChunks;
-            final int chunkX = bounds.chunkMinX() + (int) (index % chunksX);
-            final int chunkZ = bounds.chunkMinZ() + (int) (index / chunksX);
-            final LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
-            if (chunk == null || chunk.getFullStatus() == null
-                    || !chunk.getFullStatus().isOrAfter(FullChunkStatus.BLOCK_TICKING)) {
-                continue;
-            }
-            final LevelChunkTickAccessor accessor = (LevelChunkTickAccessor) (Object) chunk;
-            final Map<BlockPos, ?> tickers = accessor.crythst$blockEntityTickers();
-            for (Map.Entry<BlockPos, ?> entry : List.copyOf(tickers.entrySet())) {
-                final BlockPos pos = entry.getKey();
-                if (!bounds.contains(pos)) {
-                    continue;
-                }
-                if (entry.getValue() instanceof TickingBlockEntity ticker && !ticker.isRemoved()) {
-                    blockEntities.addLast(new BlockEntityTask(pos, ticker));
-                }
-            }
-        }
-        chunkCursor = (start + budget) % totalChunks;
         manager.runtime().setClock(regionName,
                 new WorldRuntime.RegionClock(stepTime, chunkCursor));
     }
@@ -469,10 +440,18 @@ final class RegionUpdateStepper {
                     if (task == null || task.ticker().isRemoved()) {
                         continue;
                     }
+                    final LevelBlockEntityTickerAccessor tickerAccessor =
+                            (LevelBlockEntityTickerAccessor) (Object) level;
+                    final boolean wasTicking = tickerAccessor.crythst$tickingBlockEntities();
                     beginExecution(session, false);
                     SubtickEvents.enterBlockEntityTicks(level);
                     try (RegionTickHooks.Guard ignored = RegionTickHooks.forcedTick()) {
-                        task.ticker().tick();
+                        tickerAccessor.crythst$setTickingBlockEntities(true);
+                        try {
+                            task.ticker().tick();
+                        } finally {
+                            tickerAccessor.crythst$setTickingBlockEntities(wasTicking);
+                        }
                         syncMovingPiston(task.pos());
                     } finally {
                         SubtickEvents.exitBlockEntityTicks();

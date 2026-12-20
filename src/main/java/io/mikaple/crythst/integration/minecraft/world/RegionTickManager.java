@@ -10,7 +10,7 @@ import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents;
 import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickKind;
 import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickMarkerService;
 import io.mikaple.crythst.integration.minecraft.world.subtick.SubtickSession;
-import io.mikaple.crythst.mixin.LevelChunkTickAccessor;
+import io.mikaple.crythst.mixin.LevelBlockEntityTickerAccessor;
 import io.mikaple.crythst.mixin.LevelTicksAccessor;
 import io.mikaple.crythst.mixin.world.ServerLevelTickInvoker;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * Owns region tick controls and executes controlled region ticks.
@@ -348,11 +349,7 @@ public final class RegionTickManager {
             // attribute their position to this level.
             SubtickEvents.enterBlockEntityTicks(level);
             try {
-                final ChunkPass pass = visitChunks(level, bounds, settings, cursor,
-                        chunk -> tickBlockEntities(chunk, bounds));
-                blockEntities = pass.ticked();
-                unloaded += pass.unloaded();
-                cursor = pass.nextCursor();
+                blockEntities = tickBlockEntities(level, bounds);
             } finally {
                 SubtickEvents.exitBlockEntityTicks();
             }
@@ -375,19 +372,28 @@ public final class RegionTickManager {
                 }
             });
         }
+        sortDueScheduledTicks(due);
+        return due;
+    }
+
+    /**
+     * Orders due ticks like vanilla's {@code ScheduledTick.INTRA_TICK_DRAIN_ORDER}:
+     * priority first, then sub-tick order. Trigger time decides only whether a
+     * tick is due for this tick, not its order among due ticks.
+     */
+    static void sortDueScheduledTicks(List<ScheduledTick<?>> due) {
         due.sort((left, right) -> {
-            final int byTrigger = Long.compare(left.triggerTick(), right.triggerTick());
-            if (byTrigger != 0) {
-                return byTrigger;
-            }
             final int byPriority = Integer.compare(
                     left.priority().getValue(), right.priority().getValue());
             if (byPriority != 0) {
                 return byPriority;
             }
-            return Long.compare(left.subTickOrder(), right.subTickOrder());
+            final int bySubOrder = Long.compare(left.subTickOrder(), right.subTickOrder());
+            if (bySubOrder != 0) {
+                return bySubOrder;
+            }
+            return Long.compare(left.triggerTick(), right.triggerTick());
         });
-        return due;
     }
 
     private static int runDueScheduledTicks(ServerLevel level, RegionBounds bounds,
@@ -490,24 +496,76 @@ public final class RegionTickManager {
         return ticked;
     }
 
-    private static int tickBlockEntities(LevelChunk chunk, RegionBounds bounds) {
-        if (chunk.getFullStatus() == null
-                || !chunk.getFullStatus().isOrAfter(FullChunkStatus.BLOCK_TICKING)) {
+    /** Flushes tickers queued while a block-entity tick loop was running. */
+    static void flushPendingBlockEntityTickers(ServerLevel level) {
+        final LevelBlockEntityTickerAccessor accessor =
+                (LevelBlockEntityTickerAccessor) (Object) level;
+        final List<TickingBlockEntity> pending = accessor.crythst$pendingBlockEntityTickers();
+        if (!pending.isEmpty()) {
+            accessor.crythst$blockEntityTickers().addAll(pending);
+            pending.clear();
+        }
+    }
+
+    /**
+     * Returns the region's block-entity tickers in the level's global vanilla
+     * ticker order. Never iterate a chunk's coordinate-keyed ticker map here:
+     * its hash order changes with absolute block positions and breaks vanilla
+     * update ordering for machines spanning multiple block entities.
+     */
+    static List<TickingBlockEntity> blockEntityTickersIn(ServerLevel level,
+                                                         RegionBounds bounds) {
+        flushPendingBlockEntityTickers(level);
+        final LevelBlockEntityTickerAccessor accessor =
+                (LevelBlockEntityTickerAccessor) (Object) level;
+        return filterBlockEntityTickers(accessor.crythst$blockEntityTickers(), bounds,
+                pos -> chunkBlockTicking(level, pos));
+    }
+
+    static List<TickingBlockEntity> filterBlockEntityTickers(
+            List<TickingBlockEntity> all, RegionBounds bounds,
+            Predicate<BlockPos> shouldTick) {
+        final List<TickingBlockEntity> due = new ArrayList<>();
+        for (TickingBlockEntity ticker : List.copyOf(all)) {
+            if (ticker == null || ticker.isRemoved()) {
+                continue;
+            }
+            final BlockPos pos = ticker.getPos();
+            if (!bounds.contains(pos) || !shouldTick.test(pos)) {
+                continue;
+            }
+            due.add(ticker);
+        }
+        return due;
+    }
+
+    private static boolean chunkBlockTicking(ServerLevel level, BlockPos pos) {
+        final LevelChunk chunk = level.getChunkSource().getChunkNow(
+                pos.getX() >> 4, pos.getZ() >> 4);
+        return chunk != null && chunk.getFullStatus() != null
+                && chunk.getFullStatus().isOrAfter(FullChunkStatus.BLOCK_TICKING);
+    }
+
+    private static int tickBlockEntities(ServerLevel level, RegionBounds bounds) {
+        final List<TickingBlockEntity> due = blockEntityTickersIn(level, bounds);
+        if (due.isEmpty()) {
             return 0;
         }
-        final LevelChunkTickAccessor accessor = (LevelChunkTickAccessor) (Object) chunk;
-        final Map<BlockPos, ?> tickers = accessor.crythst$blockEntityTickers();
+        final LevelBlockEntityTickerAccessor accessor =
+                (LevelBlockEntityTickerAccessor) (Object) level;
+        final boolean wasTicking = accessor.crythst$tickingBlockEntities();
+        accessor.crythst$setTickingBlockEntities(true);
         int ticked = 0;
-        for (Map.Entry<BlockPos, ?> entry : List.copyOf(tickers.entrySet())) {
-            final BlockPos pos = entry.getKey();
-            if (!bounds.contains(pos)) {
-                continue;
+        try {
+            for (TickingBlockEntity ticker : due) {
+                if (ticker.isRemoved()) {
+                    continue;
+                }
+                ticker.tick();
+                ticked++;
             }
-            if (!(entry.getValue() instanceof TickingBlockEntity ticker) || ticker.isRemoved()) {
-                continue;
-            }
-            ticker.tick();
-            ticked++;
+        } finally {
+            accessor.crythst$setTickingBlockEntities(wasTicking);
         }
         return ticked;
     }
