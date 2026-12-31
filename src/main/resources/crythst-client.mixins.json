@@ -4,14 +4,8 @@
   "package": "io.mikaple.crythst.mixin.client",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "DebugRendererMixin",
     "RenderStageLevelExtractorMixin",
-    "SpecialModelRenderersMixin",
-    "region.BlockEntityRenderDispatcherRegionMixin",
-    "region.ClientLevelRegionTickMixin",
-    "region.ClientLevelShouldTickBlocksAtMixin",
-    "region.EntityRenderDispatcherGlassMarkerMixin",
-    "region.EntityRenderDispatcherRegionMixin"
+    "SpecialModelRenderersMixin"
   ],
   "injectors": {
     "defaultRequire": 1

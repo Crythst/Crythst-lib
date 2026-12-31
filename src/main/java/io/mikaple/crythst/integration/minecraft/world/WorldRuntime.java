@@ -11,7 +11,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 
-import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,24 +18,24 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Server-level facade over one dimension's regions, editor and tick clocks.
+ * Server-level facade over one dimension's regions and editor.
  *
  * <p>Obtain an instance with {@link #get(ServerLevel)}; the facade is cached per
  * live level and the underlying {@link RegionStore} is the level's saved data.
  * All methods must run on the server thread. The cache is evicted on level
  * unload and server stop by {@link WorldModule}.</p>
+ *
+ * <p>Region tick controls, controlled ticks and subtick observation are owned
+ * by the separate TickUtils library and keyed by the same level.</p>
  */
 public final class WorldRuntime {
     private static final Map<ServerLevel, WorldRuntime> CACHE = new IdentityHashMap<>();
 
     private final ServerLevel level;
-    private final RegionTickManager tickManager;
-    private final Map<String, RegionClock> clocks = new HashMap<>();
     private RegionStore store;
 
     private WorldRuntime(ServerLevel level) {
         this.level = level;
-        this.tickManager = new RegionTickManager(this);
     }
 
     /** Returns the cached runtime for a live level without creating one. */
@@ -63,19 +62,13 @@ public final class WorldRuntime {
             return;
         }
         synchronized (CACHE) {
-            final WorldRuntime removed = CACHE.remove(level);
-            if (removed != null) {
-                removed.tickManager.clear();
-            }
+            CACHE.remove(level);
         }
     }
 
     /** Drops every cached facade, for example on server stop. */
     public static void clearCache() {
         synchronized (CACHE) {
-            for (WorldRuntime value : CACHE.values()) {
-                value.tickManager.clear();
-            }
             CACHE.clear();
         }
     }
@@ -104,10 +97,7 @@ public final class WorldRuntime {
     /** Creates a region and rejects a dimension mismatch or duplicate name. */
     public WorldRegion create(WorldRegion region) {
         requireSameDimension(region);
-        final WorldRegion created = store().create(region);
-        clocks.put(created.name(), RegionClock.UNSEEN);
-        tickManager.put(created);
-        return created;
+        return store().create(region);
     }
 
     /** Creates an enabled region in this level with default attributes and ticks. */
@@ -119,18 +109,11 @@ public final class WorldRuntime {
     public WorldRegion put(WorldRegion region) {
         requireSameDimension(region);
         store().put(region);
-        clocks.putIfAbsent(region.name(), RegionClock.UNSEEN);
-        tickManager.put(region);
         return region;
     }
 
     public boolean remove(String name) {
-        final boolean removed = store().remove(name);
-        if (removed) {
-            clocks.remove(name);
-            tickManager.remove(name);
-        }
-        return removed;
+        return store().remove(name);
     }
 
     public Optional<WorldRegion> setEnabled(String name, boolean enabled) {
@@ -179,41 +162,6 @@ public final class WorldRuntime {
         return editor().paste(snapshot, targetMin);
     }
 
-    /** Owns region tick controls and immediate ticking/subtick stepping. */
-    public RegionTickManager tickManager() {
-        return tickManager;
-    }
-
-    /** Per-region {@code /tick}-style controls. */
-    public RegionTickControl tickControl(String name) {
-        return tickManager.control(name);
-    }
-
-    /** Whether a block position belongs to an enabled frozen region. */
-    public boolean isFrozenAt(int x, int y, int z) {
-        return tickManager.isFrozenAt(x, y, z);
-    }
-
-    /** Whether a chunk column belongs to an enabled frozen region. */
-    public boolean isFrozenChunk(int chunkX, int chunkZ) {
-        return tickManager.isFrozenChunk(chunkX, chunkZ);
-    }
-
-    /** Explicitly ticks one region now, ignoring its automatic interval. */
-    public RegionTickService.TickResult tickNow(String name) {
-        final WorldRegion region = region(name).orElseThrow(
-                () -> new IllegalArgumentException("unknown region: " + name));
-        return tickManager.tickNow(region, RegionTickService.randomTickSpeed(level));
-    }
-
-    RegionClock clock(String regionName) {
-        return clocks.getOrDefault(regionName, RegionClock.UNSEEN);
-    }
-
-    void setClock(String regionName, RegionClock clock) {
-        clocks.put(regionName, clock);
-    }
-
     private void requireSameDimension(WorldRegion region) {
         Objects.requireNonNull(region, "region");
         if (!level.dimension().equals(region.dimension())) {
@@ -222,19 +170,4 @@ public final class WorldRuntime {
         }
     }
 
-    /** Per-region automatic tick state. */
-    record RegionClock(long lastTick, long chunkCursor) {
-        static final RegionClock UNSEEN =
-                new RegionClock(io.mikaple.crythst.api.world.RegionTickSchedule.NEVER, 0L);
-
-        RegionClock {
-            if (chunkCursor < 0L) {
-                throw new IllegalArgumentException("chunkCursor must not be negative");
-            }
-        }
-
-        RegionClock afterTick(long gameTime, long nextCursor) {
-            return new RegionClock(gameTime, nextCursor);
-        }
-    }
 }

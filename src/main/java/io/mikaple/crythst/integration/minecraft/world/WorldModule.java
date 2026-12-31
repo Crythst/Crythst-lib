@@ -24,8 +24,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * {@code CrythstFabric}, {@code CrythstCommand} or any mixin configuration.</p>
  *
  * <p>{@link #register()} is idempotent. It discovers and logs the active world
- * edit backend, registers the end-of-level region tick hook, evicts runtime
- * caches on level unload and clears them on server stop.</p>
+ * edit backend, evicts runtime caches on level unload and clears them on server
+ * stop. Region tick/subtick hooks are registered by the TickUtils library.</p>
  */
 public final class WorldModule {
     private static final AtomicBoolean REGISTERED = new AtomicBoolean();
@@ -44,11 +44,6 @@ public final class WorldModule {
         Crythst.LOGGER.info("Crythst world edit backend: {} ({}){}",
                 backend.id(), backend.description(),
                 WorldEditBackends.isFallback(backend) ? " [vanilla fallback]" : "");
-
-        RegionTickService.register();
-        RegionGlassMarkerService.register();
-        io.mikaple.crythst.integration.minecraft.world.subtick.SubtickEvents
-                .register();
 
         ServerLevelEvents.LOAD.register((server, level) -> {
             if (!CrythstModules.isEnabled(CrythstModule.WORLD_RUNTIME)) {
@@ -76,7 +71,6 @@ public final class WorldModule {
                                         CommandBuildContext buildContext,
                                         Commands.CommandSelection selection) {
         WorldCommand.register(dispatcher, buildContext, selection);
-        RegionTickCommand.register(dispatcher, buildContext, selection);
     }
 
     /** Visible for diagnostics and tests. */

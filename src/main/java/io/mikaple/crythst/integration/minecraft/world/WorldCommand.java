@@ -347,7 +347,6 @@ public final class WorldCommand {
             source.sendFailure(Component.literal("Unknown region: " + name));
             return 0;
         }
-        final WorldRuntime.RegionClock clock = runtime.clock(name);
         source.sendSuccess(() -> Component.literal("Region " + region.name()), false);
         source.sendSuccess(() -> Component.literal("  dimension="
                 + region.dimension().identifier() + " enabled=" + region.enabled()), false);
@@ -366,10 +365,6 @@ public final class WorldCommand {
                 + " fluid=" + region.tickSettings().fluidTicks()
                 + " blockEntity=" + region.tickSettings().blockEntityTicks()
                 + " maxChunks=" + region.tickSettings().maxChunksPerTick()), false);
-        source.sendSuccess(() -> Component.literal("  lastTick="
-                + (clock.lastTick() == io.mikaple.crythst.api.world.RegionTickSchedule.NEVER
-                ? "never" : Long.toString(clock.lastTick()))
-                + " chunkCursor=" + clock.chunkCursor()), false);
         source.sendSuccess(() -> Component.literal("  attributes=" + region.attributes().asMap()), false);
         return 1;
     }

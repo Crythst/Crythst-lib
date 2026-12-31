@@ -1,6 +1,3 @@
 {
-  "key.crythst.toggle_blocks": "切换 Crythst 实体方块",
-  "key.crythst.subtick.open": "实时 Subtick 视图",
-  "key.crythst.subtick.forward": "Subtick 前进一步",
-  "key.crythst.subtick.scheduled": "切换计划刻叠加层"
+  "key.crythst.toggle_blocks": "切换 Crythst 实体方块"
 }

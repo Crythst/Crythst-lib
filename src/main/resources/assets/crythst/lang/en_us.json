@@ -1,6 +1,3 @@
 {
-  "key.crythst.toggle_blocks": "Toggle Crythst Solid Blocks",
-  "key.crythst.subtick.open": "Subtick Live View",
-  "key.crythst.subtick.forward": "Subtick Step Forward",
-  "key.crythst.subtick.scheduled": "Toggle Scheduled Tick Overlay"
+  "key.crythst.toggle_blocks": "Toggle Crythst Solid Blocks"
 }

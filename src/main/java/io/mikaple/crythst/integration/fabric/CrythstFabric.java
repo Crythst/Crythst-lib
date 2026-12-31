@@ -4,8 +4,6 @@ import io.mikaple.crythst.Crythst;
 import io.mikaple.crythst.api.module.CrythstModule;
 import io.mikaple.crythst.api.module.CrythstModules;
 import io.mikaple.crythst.config.CrythstConfig;
-import io.mikaple.crythst.integration.fabric.network.RegionTickSync;
-import io.mikaple.crythst.integration.fabric.network.SubtickServerNetworking;
 import io.mikaple.crythst.integration.minecraft.blueprint.BlueprintCommand;
 import io.mikaple.crythst.integration.minecraft.perm.PermCommand;
 import io.mikaple.crythst.integration.minecraft.perm.PermModule;
@@ -48,8 +46,6 @@ public final class CrythstFabric implements ModInitializer {
         applyConfiguredModules();
         CrythstModules.initializeDefaults(FabricLoader.getInstance().isDevelopmentEnvironment()
                 || Boolean.getBoolean("crythst.development"));
-        RegionTickSync.registerCommon();
-        SubtickServerNetworking.register();
 
         CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> {
             if (CrythstModules.isEnabled(CrythstModule.PERMISSION)) {
