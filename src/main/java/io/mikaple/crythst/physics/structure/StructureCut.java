@@ -43,9 +43,13 @@ public final class StructureCut {
         }
 
         public double signedDistance(Vector3dc voxelPoint) {
-            return (voxelPoint.x() - origin.x) * normal.x
-                    + (voxelPoint.y() - origin.y) * normal.y
-                    + (voxelPoint.z() - origin.z) * normal.z;
+            return signedDistance(voxelPoint.x(), voxelPoint.y(), voxelPoint.z());
+        }
+
+        public double signedDistance(double x, double y, double z) {
+            return (x - origin.x) * normal.x
+                    + (y - origin.y) * normal.y
+                    + (z - origin.z) * normal.z;
         }
 
         public boolean keeps(double x, double y, double z) {
@@ -147,6 +151,20 @@ public final class StructureCut {
         final List<HalfSpace> next = new ArrayList<>(halfSpaces.size() + 1);
         next.addAll(halfSpaces);
         next.add(space);
+        return new StructureCut(next);
+    }
+
+    /**
+     * The same cut with the most recent half-space flipped. This is the other
+     * piece of a cut: it keeps everything the parent kept minus the newest
+     * half-space.
+     */
+    public StructureCut opposite() {
+        if (halfSpaces.isEmpty()) {
+            return this;
+        }
+        final List<HalfSpace> next = new ArrayList<>(halfSpaces);
+        next.set(next.size() - 1, next.get(next.size() - 1).opposite());
         return new StructureCut(next);
     }
 
